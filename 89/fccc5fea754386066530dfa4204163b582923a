@@ -1,0 +1,45 @@
+src/session/turn-queue.ts
+  s_9eb3b80c8497aa::t_a803b495634f71 3-4,9,33-41,57-64,78,80,83,85,98-110,115-117,147-149,162,176-211
+src/transport.ts
+  s_9eb3b80c8497aa::t_370e5c652f4d68 16-18,66-70
+src/cli-session.ts
+  s_9eb3b80c8497aa::t_a803b495634f71 72-73,110,114,116-117,306,407,424
+README.md
+  s_9eb3b80c8497aa::t_eb6e2f5f5c6384 67,240-241
+tests/steering.test.ts
+  s_9eb3b80c8497aa::t_430786d56abbcf 1-34
+src/session/connect.ts
+  s_9eb3b80c8497aa::t_370e5c652f4d68 7,34-35,38,49-53,57,63
+src/steering.ts
+  s_9eb3b80c8497aa::t_5d101e45499cdd 1-52
+tests/stdio-transport.test.ts
+  s_9eb3b80c8497aa::t_4ab9081aa46af5 312-330
+tests/cli-session-steering.test.ts
+  s_9eb3b80c8497aa::t_1546703f0f30f9 1,3-4,6-26,28-80,83-86,91-99,101,103-107,112-129,131-150,152-184,186-187,192-194,196-211,213,215-222,224-262
+  s_9eb3b80c8497aa::t_23379d10d04190 2,5,27,130,151,195,223
+  s_9eb3b80c8497aa::t_7ee06c9b0c3122 185,188-191,212,214
+  s_9eb3b80c8497aa::t_366cc18810ab5a 81-82,87-90,100,102,108-111
+src/stdio-transport.ts
+  s_9eb3b80c8497aa::t_41627e7194b022 239
+  s_9eb3b80c8497aa::t_370e5c652f4d68 11,238
+tests/cli-session.test.ts
+  s_9eb3b80c8497aa::t_dfa530241161cd 628-630
+tests/fixtures/fake-transport.ts
+  s_9eb3b80c8497aa::t_5c1b4c382523e9 11,16-18,33-36,67-71,131-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "89fccc5fea754386066530dfa4204163b582923a",
+  "prompts": {},
+  "sessions": {
+    "s_9eb3b80c8497aa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb131717-ed2d-43a7-bb29-f197d9916929",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
