@@ -1,0 +1,58 @@
+tests/plugin-mode-route.test.ts
+  s_c432c48edc739d::t_f57130e34e5780 72-77
+tests/cli-session-usage.test.ts
+  s_c432c48edc739d::t_6a9c9f3860ef60 51-76
+src/context-route.ts
+  s_c432c48edc739d::t_2f46a24915d71b 1-88
+tests/context-route.test.ts
+  s_c432c48edc739d::t_2f46a24915d71b 1-52
+README.md
+  s_c432c48edc739d::t_2558a7ba4f20f4 89
+src/session-registry.ts
+  s_c432c48edc739d::t_5d509f5ebe2445 15,209-217
+tests/client/context-meter.test.tsx
+  s_c432c48edc739d::t_1750719482155c 135-138
+  s_c432c48edc739d::t_6130fd0734e724 1-134,139-156
+src/index.ts
+  s_c432c48edc739d::t_f57130e34e5780 26,256-263
+src/constants.ts
+  s_c432c48edc739d::t_2f46a24915d71b 73-75
+src/client/context-meter-styles.ts
+  s_c432c48edc739d::t_b70c4c9757369b 1-128
+src/client/index.tsx
+  s_c432c48edc739d::t_445f539387c73d 26-28,115-116,173,393-414,461
+tests/client/switcher.test.tsx
+  s_c432c48edc739d::t_f8a420b7883150 137,144
+src/client/context-meter.tsx
+  s_c432c48edc739d::t_0e3c7179ff2033 111-112,137
+  s_c432c48edc739d::t_de001bd5bdc60a 179-181
+  s_c432c48edc739d::t_a135c7be79deb1 1-110,113-136,138-178,182-222
+tests/session-registry.test.ts
+  s_c432c48edc739d::t_5d509f5ebe2445 552-562
+tests/session/context-usage.test.ts
+  s_c432c48edc739d::t_dd7b1640fc060b 6,19
+  s_c432c48edc739d::t_9e2ccee43c6454 1-5,7-18,20-21
+src/cli-session.ts
+  s_c432c48edc739d::t_6300d87a592079 27-28,78-79,139-143,436-438
+src/session/context-usage.ts
+  s_c432c48edc739d::t_9e2ccee43c6454 1-27
+src/client/context-api.ts
+  s_c432c48edc739d::t_2ee9a22421623b 32-41,55
+  s_c432c48edc739d::t_b70c4c9757369b 1-31,42-54,56-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "07fea3be4718331b41d7ab5bfc655e5e9a9afd53",
+  "prompts": {},
+  "sessions": {
+    "s_c432c48edc739d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "601bf56e-f7f8-481a-97c7-4b0994369645",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
