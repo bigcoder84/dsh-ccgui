@@ -1,0 +1,27 @@
+src/client/picker/picker-trigger.tsx
+  s_b61e48eda30fc6::t_e37af651281f3d 21-22,68,72,75-80
+tests/client/hosted-slots.test.tsx
+  s_b61e48eda30fc6::t_4106cd3d4071f5 197-199,203-209
+  s_b61e48eda30fc6::t_12bab91f44abc8 200-202
+tests/client/picker-styles.test.ts
+  s_b61e48eda30fc6::t_4106cd3d4071f5 58
+  s_b61e48eda30fc6::t_8cbe33a8cdf087 51-57,59-69
+src/client/picker/picker-styles.ts
+  s_b61e48eda30fc6::t_e37af651281f3d 77-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "872f100028f51dd26bef40c5aedb3653a9212a6f",
+  "prompts": {},
+  "sessions": {
+    "s_b61e48eda30fc6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf19c1c5-a5d3-450b-af5f-7f67752d7171",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
