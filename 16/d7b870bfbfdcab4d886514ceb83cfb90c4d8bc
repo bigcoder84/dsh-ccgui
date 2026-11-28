@@ -1,0 +1,25 @@
+tests/git/git-routes.test.ts
+  s_0264bdaebc51a9::t_46abb73ea123d2 35-36
+tests/git/git-safety.test.ts
+  s_0264bdaebc51a9::t_46abb73ea123d2 48-49
+tests/git/git-worktree.test.ts
+  s_0264bdaebc51a9::t_46abb73ea123d2 56-57
+tests/git/git-operations.test.ts
+  s_0264bdaebc51a9::t_46abb73ea123d2 49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "16d7b870bfbfdcab4d886514ceb83cfb90c4d8bc",
+  "prompts": {},
+  "sessions": {
+    "s_0264bdaebc51a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89a9fb19-b9d1-4da9-8759-bf6bf78b2917",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
