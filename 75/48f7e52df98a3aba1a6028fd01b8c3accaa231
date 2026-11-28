@@ -1,0 +1,19 @@
+src/client/picker/picker-icons.tsx
+  s_9eb3b80c8497aa::t_00e1d4e79d35ee 33-38,44,49-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "7548f7e52df98a3aba1a6028fd01b8c3accaa231",
+  "prompts": {},
+  "sessions": {
+    "s_9eb3b80c8497aa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb131717-ed2d-43a7-bb29-f197d9916929",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
