@@ -1,0 +1,32 @@
+tests/client/marks.test.tsx
+  s_b61e48eda30fc6::t_2fa0c72e39202c 42-44
+src/client/provider-marks.ts
+  s_b61e48eda30fc6::t_2cb280bb8464d3 53-54,56-58,60,63-75
+tests/provider-marks.test.ts
+  s_b61e48eda30fc6::t_2fa0c72e39202c 24-28
+tests/cli-registry-consistency.test.ts
+  s_b61e48eda30fc6::t_19471f89a71414 129
+README.md
+  s_b61e48eda30fc6::t_d7bf50db1861f3 144
+src/client/marks.tsx
+  s_b61e48eda30fc6::t_19471f89a71414 256,258
+  s_b61e48eda30fc6::t_2cb280bb8464d3 259
+src/client/model-marks.ts
+  s_b61e48eda30fc6::t_2cb280bb8464d3 8,58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "02f1999f48bea0a705bca5f798d258f5e784f0fc",
+  "prompts": {},
+  "sessions": {
+    "s_b61e48eda30fc6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf19c1c5-a5d3-450b-af5f-7f67752d7171",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
