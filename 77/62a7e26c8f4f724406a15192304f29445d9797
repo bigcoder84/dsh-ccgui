@@ -1,0 +1,123 @@
+tests/commit/commit-changes.test.ts
+  s_0264bdaebc51a9::t_0831da11467c34 1-30,33-81
+  s_0264bdaebc51a9::t_46abb73ea123d2 31-32
+src/client/changes/changes-panel.tsx
+  s_0264bdaebc51a9::t_7f4aa0aebdaa5b 9,14,19,149
+src/client/changes/changes-icons.tsx
+  s_0264bdaebc51a9::t_0e7b20f51ab092 146-154
+src/commit/commit-suggest.ts
+  s_0264bdaebc51a9::t_751a3a21c7dd2b 12
+  s_0264bdaebc51a9::t_4f7fce94950a77 19
+  s_0264bdaebc51a9::t_69419804a106ca 26-27
+  s_0264bdaebc51a9::t_6ae54578862db3 1-9,11,13-14,16-18,20,22-25,28-38,45-46,48-62,64-92,94-111,113-193
+  s_0264bdaebc51a9::t_4bde285d8f9f85 21,63
+  s_0264bdaebc51a9::t_949eb4030607e6 15,40
+  s_0264bdaebc51a9::t_ece56703dfe274 10,39,41-44,47,93,112
+src/commit/commit-material.ts
+  s_0264bdaebc51a9::t_aab7a5b1805224 306
+  s_0264bdaebc51a9::t_69419804a106ca 303-305,307,309
+  s_0264bdaebc51a9::t_fccaaa1c0120da 1-302,308,310-320
+tests/commit/commit-route.test.ts
+  s_0264bdaebc51a9::t_b03b50a4a6f163 1-26,29-36,43-65,75-77,80-88,90-97,99-100,102-138,140-147,149-158,160,164-177,194-201
+  s_0264bdaebc51a9::t_46abb73ea123d2 27-28
+  s_0264bdaebc51a9::t_f31af477a801cc 66-74,78-79,89,98,139,148,178-183,188-193
+  s_0264bdaebc51a9::t_2d0e6a64540e4d 184-187
+  s_0264bdaebc51a9::t_69419804a106ca 101
+  s_0264bdaebc51a9::t_fb4ed1c97884f4 37-42,159,161-163
+src/client/changes/changes-styles.ts
+  s_0264bdaebc51a9::t_7f4aa0aebdaa5b 57
+  s_0264bdaebc51a9::t_a6f936a8a4ba61 2-5,71-73,77-78,80-89,93-103,106-107,109-113,115-121,124-128,130-138,140-149,152,154-155,157-169,171-185,190
+tests/commit/commit-material.test.ts
+  s_0264bdaebc51a9::t_89e144e15b1e13 1-155
+src/client/settings-register.ts
+  s_0264bdaebc51a9::t_e7eec4deb60482 10,75
+  s_0264bdaebc51a9::t_2e3c5a8e015f97 41-47,63-64,66-67
+src/client/changes/changes-api.ts
+  s_0264bdaebc51a9::t_949eb4030607e6 15
+  s_0264bdaebc51a9::t_70ce77c239aed9 3,7-8,14,16-22,38-39,62
+src/client/changes/changes-commit.tsx
+  s_0264bdaebc51a9::t_7423b7cbc7f581 1-177
+src/commit/commit-settings.ts
+  s_0264bdaebc51a9::t_667b2400c7d289 26
+  s_0264bdaebc51a9::t_2d0e6a64540e4d 115-120
+  s_0264bdaebc51a9::t_84c18f50f3804f 1-25,27-114,121-154
+tests/client/changes/changes-commit.test.tsx
+  s_0264bdaebc51a9::t_7a1eda3a658908 1-47,53-129
+  s_0264bdaebc51a9::t_69419804a106ca 48-52
+src/client/commit-settings-section.tsx
+  s_0264bdaebc51a9::t_834cf3e733b47a 1-11,18-55,58-71,74-153,216-224,230-235,238-263
+  s_0264bdaebc51a9::t_2d0e6a64540e4d 12-17,56-57,72-73,225-229
+  s_0264bdaebc51a9::t_2e3c5a8e015f97 154-215,236-237
+src/client/git-post.ts
+  s_0264bdaebc51a9::t_70ce77c239aed9 35-62,70-71
+src/client/index.tsx
+  s_0264bdaebc51a9::t_2e3c5a8e015f97 272,276-277
+  s_0264bdaebc51a9::t_1e80d8c1ca4eee 23,273-275
+tests/commit/commit-settings.test.ts
+  s_0264bdaebc51a9::t_938ba0369e4aae 1-99,105-116,123-143,147-148
+  s_0264bdaebc51a9::t_2d0e6a64540e4d 100-104,117-122,144-146
+tests/client/settings-page.test.tsx
+  s_0264bdaebc51a9::t_2e3c5a8e015f97 141
+  s_0264bdaebc51a9::t_5ec52ae2c546c7 168
+tests/client/commit-settings-section.test.tsx
+  s_0264bdaebc51a9::t_2d0e6a64540e4d 14,105-108,110-113
+  s_0264bdaebc51a9::t_0c83a430928fca 44,79
+  s_0264bdaebc51a9::t_92b1a6b0d3eca0 30-31
+  s_0264bdaebc51a9::t_7c896bf2ee7d83 1-13,15-29,32-43,45-78,80-104,109,114-143
+src/commit/commit-service.ts
+  s_0264bdaebc51a9::t_1de4064ed62da2 1-54
+README.md
+  s_0264bdaebc51a9::t_51204191aac87b 103
+  s_0264bdaebc51a9::t_f950bb03471367 104
+tests/fixtures/plugin-harness.ts
+  s_0264bdaebc51a9::t_75371c635e2311 167-169
+src/index.ts
+  s_0264bdaebc51a9::t_688f57325b4f57 41-43,101-106,143-145,276-278,296,303,306-308,315-316
+  s_0264bdaebc51a9::t_6fe151a7246349 297,304-305
+  s_0264bdaebc51a9::t_3b9f1effd6e448 44-45,83,211-218,227,292-295,298-302,309-314
+tests/plugin.test.ts
+  s_0264bdaebc51a9::t_401069fb914edc 67-69
+src/client/settings-page.tsx
+  s_0264bdaebc51a9::t_e7eec4deb60482 4-5,17-18,29,52,58,65,70,72-75,78
+src/client/changes/changes-row.tsx
+  s_0264bdaebc51a9::t_335998f78800e8 2-4,119
+  s_0264bdaebc51a9::t_8b7435dfc7fae1 80
+tests/commit/commit-suggest.test.ts
+  s_0264bdaebc51a9::t_5793760e3cbc2f 72
+  s_0264bdaebc51a9::t_00f6d9d0c79ee0 1-37,42-71,73-83,88-104,112-115,120-162,167-196
+  s_0264bdaebc51a9::t_69419804a106ca 38-41,105-111,116-119,163-166
+  s_0264bdaebc51a9::t_70ab82d7d4ad24 84-87
+src/commit/commit-route.ts
+  s_0264bdaebc51a9::t_8aa8b020491a62 1,7-18,21-26,28,30-32,34-82,85-90,106,108-131,134-137,142-157,163
+  s_0264bdaebc51a9::t_7e3fe4425e9577 2-6,19-20,29,33,83-84,91-92,103-105,107,132
+  s_0264bdaebc51a9::t_004efee87eb9d8 27,93,100-102
+  s_0264bdaebc51a9::t_0d1bb35667d11f 133
+  s_0264bdaebc51a9::t_69419804a106ca 138-141,158-162
+  s_0264bdaebc51a9::t_2d0e6a64540e4d 94-99
+src/client/commit-settings-api.ts
+  s_0264bdaebc51a9::t_667b2400c7d289 24
+  s_0264bdaebc51a9::t_70d90cf00a2813 1-23,25-54
+tests/plugin-mode-route.test.ts
+  s_0264bdaebc51a9::t_401069fb914edc 76
+src/constants.ts
+  s_0264bdaebc51a9::t_738ceb71e8297f 82-84
+src/commit/commit-changes.ts
+  s_0264bdaebc51a9::t_b116d8c71b2476 1-71,77-122
+  s_0264bdaebc51a9::t_69419804a106ca 72-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "7762a7e26c8f4f724406a15192304f29445d9797",
+  "prompts": {},
+  "sessions": {
+    "s_0264bdaebc51a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89a9fb19-b9d1-4da9-8759-bf6bf78b2917",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
