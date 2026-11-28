@@ -1,0 +1,19 @@
+tests/client/session-tree-styles.test.ts
+  s_b61e48eda30fc6::t_04765810cdc787 46-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "001028f2e81cdf4fccb1811655f2173eb074384d",
+  "prompts": {},
+  "sessions": {
+    "s_b61e48eda30fc6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf19c1c5-a5d3-450b-af5f-7f67752d7171",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
