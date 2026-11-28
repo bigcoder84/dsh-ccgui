@@ -1,0 +1,29 @@
+e2e/start-server.sh
+  s_c432c48edc739d::t_a9c1cd7057b587 65
+tests/fixtures/fake-acp-agent.mjs
+  s_c432c48edc739d::t_a9c1cd7057b587 58
+src/model-options.ts
+  s_c432c48edc739d::t_a9c1cd7057b587 74-75
+tests/model-options.test.ts
+  s_c432c48edc739d::t_a9c1cd7057b587 349,354,397,402-403
+cordis.patch.yml
+  s_c432c48edc739d::t_a9c1cd7057b587 20
+README.md
+  s_c432c48edc739d::t_a9c1cd7057b587 88,216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "1cbdbdab6b14e9f1148f6e66e01bd622e5ca92a9",
+  "prompts": {},
+  "sessions": {
+    "s_c432c48edc739d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "601bf56e-f7f8-481a-97c7-4b0994369645",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
