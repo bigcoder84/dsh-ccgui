@@ -9,7 +9,7 @@ import type { ReactElement } from 'react'
 
 /** A feature the page announces without offering a control for it yet. */
 export interface UpcomingFeature {
-  readonly id: 'autoRename' | 'worktree' | 'gitInfo' | 'promptBoost' | 'accountQuota'
+  readonly id: 'autoRename' | 'worktree' | 'gitInfo' | 'promptBoost'
   readonly title: string
   readonly description: string
 }
@@ -24,11 +24,6 @@ export const UPCOMING_FEATURES: readonly UpcomingFeature[] = [
   { id: 'worktree', title: 'WorkTree', description: '为每个会话建立独立的 Git 工作树，多个任务互不干扰。' },
   { id: 'gitInfo', title: 'Git 信息自动生成', description: '根据改动自动生成提交信息和变更说明。' },
   { id: 'promptBoost', title: '增强提示词', description: '把一句话扩写成完整的提示词，减少来回补充背景。' },
-  {
-    id: 'accountQuota',
-    title: 'AI 账号限额提示',
-    description: '显示各 AI 账号的剩余额度和重置时间，快用完时提前提醒。',
-  },
 ]
 
 export const MORE_SECTION_STYLES = `

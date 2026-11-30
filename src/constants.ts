@@ -82,3 +82,22 @@ export const CONTEXT_ROUTE = '/dsh-ccgui/context'
 
 /** The route the 变更 panel's AI button posts to: a commit message for the selected files. */
 export const COMMIT_MESSAGE_ROUTE = '/dsh-ccgui/commit-message'
+
+/**
+ * Prefix of the quota rings' routes; the browser calls `<prefix>/<operation>`, where the
+ * operation is one of {@link USAGE_OPERATIONS}. The quota rings' Node and browser halves
+ * share nothing else.
+ */
+export const USAGE_ROUTE_PREFIX = '/dsh-ccgui/usage'
+
+/** The quota rings' operations under {@link USAGE_ROUTE_PREFIX}. */
+export const USAGE_OPERATIONS = {
+  /** GET `?providers=claude,codex`: one snapshot per provider asked for. */
+  snapshot: 'snapshot',
+  /** POST `{ creditId, idempotencyKey }`: spend one banked Codex reset. */
+  codexReset: 'codex-reset',
+  /** GET the egress rules and the auto-detect switch; POST one rule or the switch. */
+  egressRules: 'egress-rules',
+  /** POST `{ provider }`: probe that provider's website egress again. */
+  egressRefresh: 'egress-refresh',
+} as const

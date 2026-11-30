@@ -11,6 +11,7 @@ import type { CommitSettingsApi } from './commit-settings-api.ts'
 import { whileEnabled } from './feature-settings.ts'
 import type { FeatureId, FeatureSettings } from './feature-settings.ts'
 import { SETTINGS_TITLE, SettingsIcon, SettingsPage } from './settings-page.tsx'
+import type { UsageStore } from './usage/index.ts'
 
 /** What the two root slots used here accept; both are lists keyed by `id`. */
 interface SettingsRegistration {
@@ -43,6 +44,7 @@ export interface SettingsPages {
   readonly cliPrefs: CliPrefs
   readonly cliSwitches: CliSwitches
   readonly commitSettings?: CommitSettingsApi | undefined
+  readonly usage?: UsageStore | undefined
 }
 
 /** The section and its navigation icon share this id; the icon slot matches it against sections. */
@@ -60,11 +62,11 @@ function isDisposable(value: unknown): value is Disposable {
  * plugin; the dialog owns the chrome, scrolling and title, and the section renders only content.
  * @param ctx - the plugin's client context.
  * @param settings - the feature settings the page edits.
- * @param pages - what the other tabs edit: the CLI switcher order, the CLI switches and the
- *   AI commit message settings.
+ * @param pages - what the other tabs edit: the CLI switcher order, the CLI switches, the
+ *   AI commit message settings and the quota rings.
  */
 export function registerSettingsPage(ctx: SettingsContext, settings: FeatureSettings, pages: SettingsPages): void {
-  const { cliPrefs, cliSwitches, commitSettings } = pages
+  const { cliPrefs, cliSwitches, commitSettings, usage } = pages
   ctx.slots.inject('settings.section', () =>
     ctx.slots.register(
       {
@@ -72,7 +74,7 @@ export function registerSettingsPage(ctx: SettingsContext, settings: FeatureSett
         id: SETTINGS_SECTION_ID,
         order: SETTINGS_ORDER,
         label: SETTINGS_TITLE,
-        inject: () => ({ settings, cliPrefs, cliSwitches, commitSettings }),
+        inject: () => ({ settings, cliPrefs, cliSwitches, commitSettings, usage }),
       },
       SettingsPage,
     ),

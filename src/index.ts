@@ -4,7 +4,6 @@
  * @module dsh-ccgui
  */
 
-import { readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -20,8 +19,9 @@ import type {} from '@deepseek-ai/dsh-subprocess'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import { CliBridgeAdapter } from './adapter.ts'
-import { AtomicFile } from './atomic-file.ts'
 import { CliSwitchBridge } from './cli-switch-bridge.ts'
+import { readHomeFile } from './home-file.ts'
+import type { HomeFile } from './home-file.ts'
 import { registerCliSwitchRoute } from './cli-switch-routes.ts'
 import { registerContextRoute } from './context-route.ts'
 import { CliSwitches, formatSwitches, parseSwitches } from './cli-switches.ts'
@@ -52,6 +52,8 @@ import type { CliAgentConfig, SessionStart } from './session-registry.ts'
 import { openStdioTransport } from './stdio-transport.ts'
 import { startOnWindows } from './windows-command.ts'
 import { LoginPath, diskDirs, runShell } from './login-path.ts'
+import { registerUsageRoutes } from './usage/index.ts'
+import type { UsageConnection } from './usage/index.ts'
 import type { AcpTransport, TransportHandlers } from './transport.ts'
 
 export type { CliAgentConfig } from './session-registry.ts'
@@ -66,9 +68,9 @@ declare module '@deepseek-ai/cordis' {
      * call this plugin makes so the package does not have to depend on it.
      */
     attachments?: { readImage(ref: ImageRef, signal?: AbortSignal): Promise<{ data: Uint8Array }> }
-    /** The harness's web server and its trust check, narrowed to what the git routes use. */
+    /** The harness's web server and its trust checks, narrowed to what the routes use. */
     webServer: GitWebServer
-    connection: GitConnection
+    connection: GitConnection & UsageConnection
   }
 }
 
@@ -81,6 +83,7 @@ const PLUGIN_HOME = 'ccgui'
 const MODEL_CACHE_FILE = 'models.json'
 const CLI_SWITCHES_FILE = 'cli-switches.json'
 const COMMIT_SETTINGS_FILE = 'commit-message.json'
+const USAGE_SETTINGS_FILE = 'provider-usage.json'
 const MODEL_PROBE_DIR = 'model-probe'
 
 /** Plugin configuration. */
@@ -214,17 +217,8 @@ export default class CliBridge extends Service {
   }
 
   /** One of the plugin's small settings files: its text when there is one, and how to rewrite it. */
-  private readHomeFile(name: string): { text: string | undefined; file: AtomicFile } {
-    const path = this.homePath(PLUGIN_HOME, name)
-    let text: string | undefined
-    try {
-      text = readFileSync(path, 'utf8')
-    } catch (error: unknown) {
-      // No file yet means no choice saved yet; the defaults stand until the first one.
-      if ((error as { code?: unknown }).code !== 'ENOENT')
-        this.ctx.logger.warn(`ccgui: could not read ${path}: ${String(error)}`)
-    }
-    return { text, file: new AtomicFile(path) }
+  private readHomeFile(name: string): HomeFile {
+    return readHomeFile(this.homePath(PLUGIN_HOME, name), (message) => this.ctx.logger.warn(message))
   }
 
   /** Read in the background: the menu works without it, and fills in once it arrives. */
@@ -286,6 +280,11 @@ export default class CliBridge extends Service {
           ),
         'ccgui: context route',
       )
+      child.effect(() => {
+        const { text, readFailed, file } = this.readHomeFile(USAGE_SETTINGS_FILE)
+        const settings = { text, readFailed, write: (next: string) => file.write(next) }
+        return registerUsageRoutes(child.webServer, child.connection, { settings, warn: (m) => child.logger.warn(m) })
+      }, 'ccgui: usage routes')
     })
   }
 

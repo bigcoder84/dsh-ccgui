@@ -137,6 +137,7 @@ describe('apply', () => {
       ['dsh-ccgui.session-mark', 'sidebar.session.row.leading', 20],
       ['dsh-ccgui.context-meter', 'conversation.composer.dock', undefined],
       ['dsh-ccgui.session-status-mark', 'sidebar.session.row.trailing', undefined],
+      ['dsh-ccgui.usage', 'sidebar.footer.action', undefined],
       ['dsh-ccgui.settings', 'settings.section', 50],
       ['dsh-ccgui.settings', 'settings.section.icon', undefined],
     ])

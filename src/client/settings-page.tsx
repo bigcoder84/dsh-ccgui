@@ -2,7 +2,8 @@
  * The plugin's section inside the harness's Settings dialog: a header with the version and
  * contact pills, then one tab per group of options: the CLI switcher's order and choice of
  * providers (cli-prefs-section.tsx), the AI commit message's model and prompt
- * (commit-settings-section.tsx), the switches for the plugin's interface additions
+ * (commit-settings-section.tsx), the quota rings' providers and egress checks
+ * (usage/usage-settings-section.tsx), the switches for the plugin's interface additions
  * (features-section.tsx), the features that are not open yet (more-section.tsx) and the
  * release notes paged by version (release-notes-section.tsx).
  * The dialog owns the chrome, title and scrolling; this renders content only.
@@ -23,10 +24,13 @@ import { RELEASE_NOTES_STYLES, ReleaseNotesSection } from './release-notes-secti
 import { SETTINGS_ABOUT_STYLES, SettingsAbout } from './settings-about.tsx'
 import { SETTINGS_TABS_STYLES, SettingsTabs } from './settings-tabs.tsx'
 import type { SettingsTab } from './settings-tabs.tsx'
+import { UsageSettingsSection } from './usage/index.ts'
+import type { UsageStore } from './usage/index.ts'
 
 export const SETTINGS_TITLE = 'CC GUI 设置'
 const CLI_TAB_LABEL = 'CLI 列表'
 const COMMIT_TAB_LABEL = '提交信息'
+const USAGE_TAB_LABEL = '额度圆环'
 const FEATURES_TAB_LABEL = '界面交互'
 const MORE_TAB_LABEL = '更多功能'
 const NOTES_TAB_LABEL = '版本记录'
@@ -56,6 +60,7 @@ ${SETTINGS_TABS_STYLES}${CLI_PREFS_STYLES}${COMMIT_SETTINGS_STYLES}${SETTINGS_AB
  * @param props.cliPrefs - the CLI switcher order the CLI list reads and writes.
  * @param props.cliSwitches - the plugin's CLI switches the CLI list reads and writes.
  * @param props.commitSettings - the AI commit message settings; absent hides their tab.
+ * @param props.usage - the quota rings' state, which holds their settings; absent hides their tab.
  * @returns the settings page.
  */
 export function SettingsPage({
@@ -63,19 +68,26 @@ export function SettingsPage({
   cliPrefs,
   cliSwitches,
   commitSettings,
+  usage,
 }: {
   readonly settings: FeatureSettings
   readonly cliPrefs: CliPrefs
   readonly cliSwitches: CliSwitches
   readonly commitSettings?: CommitSettingsApi | undefined
+  readonly usage?: UsageStore | undefined
 }): ReactElement {
   const commitTab: readonly SettingsTab[] =
     commitSettings === undefined
       ? []
       : [{ id: 'commit', label: COMMIT_TAB_LABEL, render: () => <CommitSettingsSection api={commitSettings} /> }]
+  const usageTab: readonly SettingsTab[] =
+    usage === undefined
+      ? []
+      : [{ id: 'usage', label: USAGE_TAB_LABEL, render: () => <UsageSettingsSection store={usage} /> }]
   const tabs: readonly SettingsTab[] = [
     { id: 'cli', label: CLI_TAB_LABEL, render: () => <CliPrefsSection prefs={cliPrefs} switches={cliSwitches} /> },
     ...commitTab,
+    ...usageTab,
     { id: 'features', label: FEATURES_TAB_LABEL, render: () => <FeaturesSection settings={settings} /> },
     { id: 'more', label: MORE_TAB_LABEL, render: () => <MoreSection /> },
     { id: 'notes', label: NOTES_TAB_LABEL, render: () => <ReleaseNotesSection /> },

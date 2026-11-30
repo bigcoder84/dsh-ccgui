@@ -11,7 +11,8 @@
  * workspace's context menu offers 新建 Worktree… (see worktree/worktree-register.tsx). A settings
  * page in the left sidebar (see settings-register.ts) orders the picker's providers and hides
  * some (see cli-prefs.ts), and switches the header buttons and the files default off for users
- * who prefer the harness's original interaction.
+ * who prefer the harness's original interaction. Claude and Codex quota rings sit in the
+ * sidebar's account row (see usage/), with their settings as a tab of that page.
  * @module dsh-ccgui/client
  */
 
@@ -64,6 +65,8 @@ import type { WorktreeContext } from './worktree/worktree-register.tsx'
 import type { ExpansionStorage } from './worktree/worktree-expansion.ts'
 import { WORKTREE_GROUP_STYLES } from './worktree/worktree-group-styles.ts'
 import { WORKTREE_STYLES } from './worktree/worktree-styles.ts'
+import { USAGE_STYLES, createUsageStore, registerUsage } from './usage/index.ts'
+import type { UsageStorage } from './usage/index.ts'
 
 type DirectoryFace = ReturnType<PickerFace['face']>
 
@@ -114,7 +117,12 @@ const STYLES = `
 
 // Looked up on each call: touching `localStorage` can throw where storage is blocked, and
 // that should cost the startup scripts, not the plugin's start.
-const BROWSER_STORAGE: ScriptStorage & FeatureStorage & CliPrefsStorage & ExpansionStorage & LastSelectionsStorage = {
+const BROWSER_STORAGE: ScriptStorage &
+  FeatureStorage &
+  CliPrefsStorage &
+  ExpansionStorage &
+  LastSelectionsStorage &
+  UsageStorage = {
   getItem: (key) => window.localStorage.getItem(key),
   setItem: (key, value) => {
     window.localStorage.setItem(key, value)
@@ -124,7 +132,7 @@ const BROWSER_STORAGE: ScriptStorage & FeatureStorage & CliPrefsStorage & Expans
 function installStyles(): () => void {
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-ccgui'
-  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}`
+  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}${USAGE_STYLES}`
   document.head.append(tag)
   return () => {
     tag.remove()
@@ -269,11 +277,15 @@ export function apply(ctx: ClientContext): void {
     createCliSwitchApi((input, init) => window.fetch(input, init)),
     () => cliPrefs.getSnapshot().hidden,
   )
+  // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
+  const usage = createUsageStore((input, init) => window.fetch(input, init), BROWSER_STORAGE)
+  registerUsage(ctx, usage)
   registerSettingsPage(ctx, settings, {
     cliPrefs,
     cliSwitches,
     // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
     commitSettings: createCommitSettingsApi((input, init) => window.fetch(input, init)),
+    usage,
   })
   registerSwitchableFeatures(ctx, settings)
   registerAddToChat(ctx)

@@ -13,6 +13,7 @@ import { UPCOMING_FEATURES } from '../../src/client/more-section.tsx'
 import { SETTINGS_PAGE_STYLES, SettingsIcon, SettingsPage } from '../../src/client/settings-page.tsx'
 import { SETTINGS_SECTION_ID, gateInject, registerSettingsPage } from '../../src/client/settings-register.ts'
 import type { SettingsContext } from '../../src/client/settings-register.ts'
+import { UsageStore } from '../../src/client/usage/index.ts'
 
 function memoryStorage(): FeatureStorage {
   let items: Readonly<Record<string, string>> = {}
@@ -53,6 +54,39 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('tabpanel', { name: 'CLI 列表' })).toBeDefined()
     expect(screen.getByText('正在读取 CLI 列表…')).toBeDefined()
     expect(screen.queryByRole('switch')).toBeNull()
+  })
+
+  it('puts the quota rings in a tab of their own, which reads their egress settings when opened', async () => {
+    const fetchFn = vi.fn((url: string) =>
+      Promise.resolve(
+        url.endsWith('/egress-rules')
+          ? Response.json({ ok: true, rules: { claude: '', codex: '' }, autoDetect: true })
+          : Response.json({ providers: [] }),
+      ),
+    )
+    const usage = new UsageStore({ fetch: fetchFn, storage: memoryStorage(), newKey: () => 'key-00000001' })
+    render(
+      <SettingsPage
+        settings={createFeatureSettings(memoryStorage())}
+        cliPrefs={createCliPrefs(memoryStorage())}
+        cliSwitches={idleSwitches()}
+        commitSettings={{ read: () => new Promise(() => undefined), save: vi.fn() }}
+        usage={usage}
+      />,
+    )
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'CLI 列表',
+      '提交信息',
+      '额度圆环',
+      '界面交互',
+      '更多功能',
+      '版本记录',
+    ])
+    expect(fetchFn).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('tab', { name: '额度圆环' }))
+    expect(screen.getByRole('switch', { name: '显示 Claude 额度' })).toBeDefined()
+    expect(fetchFn).toHaveBeenCalledWith('/dsh-ccgui/usage/egress-rules', expect.anything())
+    usage.dispose()
   })
 
   it('shows one switch per feature, reflecting its state', async () => {
