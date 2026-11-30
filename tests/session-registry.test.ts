@@ -588,6 +588,33 @@ describe('contextUsageFor', () => {
   })
 })
 
+describe('tokenUsageFor', () => {
+  const spent = (input: number) => ({ input, cachedRead: input * 10, cachedWrite: 0, output: input })
+
+  // A restarted CLI starts counting from zero; the session's sum should not.
+  it('adds what stopped processes of the CLI spent to the live one', () => {
+    const created = [fakeSession({ tokenUsage: spent(1) }), fakeSession({ tokenUsage: spent(2) })]
+    const { registry } = setup({ createSession: () => created.shift() ?? fakeSession() })
+    expect(registry.tokenUsageFor('dsh-1', 'cli-x')).toBeUndefined()
+    registry.resolveSession('cli-x', 'dsh-1')
+    registry.stopProvider('cli-x', 'off')
+    expect(registry.tokenUsageFor('dsh-1', 'cli-x')).toEqual(spent(1))
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(registry.tokenUsageFor('dsh-1', 'cli-x')).toEqual(spent(3))
+    expect(registry.tokenUsageFor('dsh-1', 'cli-y')).toBeUndefined()
+  })
+
+  it('does not carry the sum over to another CLI, nor past the harness session', () => {
+    const { registry } = setup({ createSession: () => fakeSession({ tokenUsage: spent(1) }) })
+    registry.resolveSession('cli-x', 'dsh-1')
+    registry.resolveSession('cli-y', 'dsh-1')
+    expect(registry.tokenUsageFor('dsh-1', 'cli-x')).toBeUndefined()
+    expect(registry.tokenUsageFor('dsh-1', 'cli-y')).toEqual(spent(1))
+    registry.disposeSession('dsh-1')
+    expect(registry.tokenUsageFor('dsh-1', 'cli-y')).toBeUndefined()
+  })
+})
+
 describe('stopProvider', () => {
   it('stops every session on that CLI and only those, with the reason', () => {
     const agents = new Map([

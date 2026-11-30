@@ -1,6 +1,6 @@
 /**
- * The browser side of the composer's context meter: asks the plugin's context route how full
- * a session's CLI says its context is.
+ * The browser side of the composer's context and token meters: asks the plugin's context route
+ * how full a session's CLI says its context is, and what its turns have spent.
  * @module dsh-ccgui/client/context-api
  */
 
@@ -13,20 +13,47 @@ export interface ContextUsage {
   readonly size: number
 }
 
-/** What the meter calls. */
+/** Tokens spent, by kind. Input is the part read neither from nor into the cache. */
+export interface TokenUsage {
+  readonly input: number
+  readonly cachedRead: number
+  readonly cachedWrite: number
+  readonly output: number
+}
+
+/** The CLI's figures; each is absent while it has reported none. */
+export interface ContextReading {
+  readonly usage?: ContextUsage
+  readonly tokens?: TokenUsage
+}
+
+/** What the meters call. */
 export interface ContextApi {
-  /** @returns the CLI's latest figures, or undefined while it has reported none. */
-  read(provider: string): Promise<ContextUsage | undefined>
+  /** @returns the CLI's latest figures. */
+  read(provider: string): Promise<ContextReading>
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
 
-function usageOf(body: unknown, status: number): ContextUsage | undefined {
-  if (!isObject(body) || body.success !== true) throw new Error(`读取上下文用量失败（HTTP ${status}）`)
-  const usage = isObject(body.data) ? body.data.usage : undefined
+function usageOf(usage: unknown): ContextUsage | undefined {
   if (!isObject(usage) || !isCount(usage.used) || !isCount(usage.size) || usage.size === 0) return undefined
   return { used: usage.used, size: usage.size }
+}
+
+function tokensOf(tokens: unknown): TokenUsage | undefined {
+  if (!isObject(tokens)) return undefined
+  const { input, cachedRead, cachedWrite, output } = tokens
+  if (!isCount(input) || !isCount(cachedRead) || !isCount(cachedWrite) || !isCount(output)) return undefined
+  return { input, cachedRead, cachedWrite, output }
+}
+
+function readingOf(body: unknown, status: number): ContextReading {
+  if (!isObject(body) || body.success !== true) throw new Error(`读取上下文用量失败（HTTP ${status}）`)
+  const data = isObject(body.data) ? body.data : {}
+  const usage = usageOf(data.usage)
+  const tokens = tokensOf(data.tokens)
+  return { ...(usage === undefined ? {} : { usage }), ...(tokens === undefined ? {} : { tokens }) }
 }
 
 /** A failing answer may carry no JSON at all, such as a proxy's error page. */
@@ -34,7 +61,7 @@ async function bodyOf(response: Response): Promise<unknown> {
   try {
     return (await response.json()) as unknown
   } catch {
-    // Only the status is left to report, which usageOf does.
+    // Only the status is left to report, which readingOf does.
     return undefined
   }
 }
@@ -52,7 +79,7 @@ export function createContextApi(post: PostJson, sessionId: string): ContextApi 
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ sessionId, provider }),
       })
-      return usageOf(await bodyOf(response), response.status)
+      return readingOf(await bodyOf(response), response.status)
     },
   }
 }

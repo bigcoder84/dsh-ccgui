@@ -24,8 +24,8 @@ import { nativeReplayState, readNativeSession, unseenUserInput } from './request
 import type { UserInput } from './request-input.ts'
 import { toPromptBlocks } from './prompt-images.ts'
 import { openSession, withinStartTimeout } from './session/connect.ts'
-import { readContextUsage } from './session/context-usage.ts'
-import type { ContextUsage } from './session/context-usage.ts'
+import { UsageReadings } from './session/usage-readings.ts'
+import type { ContextUsage, TokenUsage } from './session/usage-readings.ts'
 import { driveTool } from './session/drive-tool.ts'
 import type { AskPermission } from './session/drive-tool.ts'
 import { EffortState } from './session/effort-state.ts'
@@ -77,8 +77,7 @@ export class CliSession {
   private disposeRequested = false
   /** This dead session holds user input it can no longer deliver. */
   private owesInput = false
-  /** How full the CLI last said its context is. */
-  private usage: ContextUsage | undefined
+  private readonly readings = new UsageReadings()
   /** Levels the CLI reported, by model, not yet passed on; see `onEfforts`. */
   private heldEfforts: ReadonlyMap<string, CliEffortList | undefined> = new Map()
 
@@ -111,6 +110,7 @@ export class CliSession {
         this.tools.failOpen()
         this.permissions.cancelAll()
         this.releaseEfforts()
+        if (event.type === 'turn-end') this.readings.addTurn(event.usage)
         if (report) this.events.push(event)
       },
       steers: () => this.acceptsSteering,
@@ -142,7 +142,12 @@ export class CliSession {
 
   /** How full the CLI last said its context is; undefined until it says so. */
   get contextUsage(): ContextUsage | undefined {
-    return this.usage
+    return this.readings.contextUsage
+  }
+
+  /** Tokens this process's turns have spent; undefined until a turn reports any. */
+  get tokenUsage(): TokenUsage | undefined {
+    return this.readings.tokenUsage
   }
 
   /** The CLI's own modes, exactly as it last reported them. */
@@ -438,9 +443,8 @@ export class CliSession {
       this.model.observe(update.configOptions)
       return
     }
-    // Arrives in a turn or after it; the latest figure that can be shown wins.
     if (update.sessionUpdate === 'usage_update') {
-      this.usage = readContextUsage(update) ?? this.usage
+      this.readings.observeContext(update)
       return
     }
     // Outside a turn nothing is reading, and stale output would surface in the next

@@ -1,6 +1,7 @@
 /**
  * The composer's context meter route, under `/dsh-ccgui/context`: how full a session's CLI
- * says its context is, from ACP's `usage_update`. Read-only. Like the other routes, the
+ * says its context is, from ACP's `usage_update`, and the tokens its turns have spent, from
+ * the `usage` of each prompt response. Read-only. Like the other routes, the
  * harness's web server leaves authentication to each route, so every request first asks
  * `connection` for a rejection.
  * @module dsh-ccgui/context-route
@@ -10,10 +11,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { CONTEXT_ROUTE } from './constants.ts'
 import { BodyTooLarge, isObject, isText, readJson, sendJson } from './route-json.ts'
 import type { ContextUsage } from './session/context-usage.ts'
+import type { TokenUsage } from './session/token-usage.ts'
 
 /** What the route reads from the bridge. */
 export interface ContextRoutes {
-  usageFor(sessionId: string, provider: string): ContextUsage | undefined
+  contextUsageFor(sessionId: string, provider: string): ContextUsage | undefined
+  tokenUsageFor(sessionId: string, provider: string): TokenUsage | undefined
 }
 
 /** The parts of the harness's `webServer` and `connection` services this module uses. */
@@ -64,7 +67,10 @@ export function contextHandler(
         sendJson(res, 400, { success: false, error: '请求缺少会话或 CLI' })
         return
       }
-      sendJson(res, 200, { success: true, data: { usage: routes.usageFor(fields.sessionId, fields.provider) ?? null } })
+      const { sessionId, provider } = fields
+      const usage = routes.contextUsageFor(sessionId, provider) ?? null
+      const tokens = routes.tokenUsageFor(sessionId, provider) ?? null
+      sendJson(res, 200, { success: true, data: { usage, tokens } })
     } catch (error: unknown) {
       const tooLarge = error instanceof BodyTooLarge
       sendJson(res, tooLarge ? 413 : 400, { success: false, error: tooLarge ? '请求内容过大' : '请求格式不正确' })

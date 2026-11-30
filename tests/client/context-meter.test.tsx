@@ -6,7 +6,7 @@ import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DirectoryState } from '../../src/client/choices.ts'
 import { contextApiFor, createContextApi } from '../../src/client/context-api.ts'
-import type { ContextApi, ContextUsage } from '../../src/client/context-api.ts'
+import type { ContextApi, ContextReading, ContextUsage } from '../../src/client/context-api.ts'
 import { CONTEXT_POLL_MS, CliContextMeter, formatTokens } from '../../src/client/context-meter.tsx'
 import * as styles from '../../src/client/context-meter-styles.ts'
 import type { PostJson } from '../../src/client/mode-api.ts'
@@ -25,10 +25,10 @@ const HALF: ContextUsage = { used: 90_000, size: 200_000 }
 
 function meter({
   state = CODEX,
-  usage = HALF,
+  reading = { usage: HALF },
   running = false,
-}: { state?: DirectoryState; usage?: ContextUsage | undefined; running?: boolean } = {}) {
-  const read = vi.fn<ContextApi['read']>(() => Promise.resolve(usage))
+}: { state?: DirectoryState; reading?: ContextReading; running?: boolean } = {}) {
+  const read = vi.fn<ContextApi['read']>(() => Promise.resolve(reading))
   const session = createStore({ blank: false, running })
   render(<CliContextMeter directory={createStore(state)} session={session} context={{ read }} />)
   return { read, session }
@@ -73,7 +73,7 @@ describe('CliContextMeter', () => {
   })
 
   it('caps a context reported past its window at 100%', async () => {
-    meter({ usage: { used: 250_000, size: 200_000 } })
+    meter({ reading: { usage: { used: 250_000, size: 200_000 } } })
     expect((await trigger()).textContent).toBe('100%')
   })
 
@@ -87,7 +87,7 @@ describe('CliContextMeter', () => {
   })
 
   it('shows nothing until the CLI has reported its context', async () => {
-    const { read } = meter({ usage: undefined })
+    const { read } = meter({ reading: {} })
     await vi.waitFor(() => {
       expect(read).toHaveBeenCalledWith('cli-codex')
     })
@@ -128,8 +128,9 @@ describe('context API', () => {
   }
 
   it('reads the figures for the session and CLI', async () => {
-    const post = poster({ success: true, data: { usage: HALF } })
-    await expect(createContextApi(post, 'dsh-1').read('cli-codex')).resolves.toEqual(HALF)
+    const tokens = { input: 10, cachedRead: 90, cachedWrite: 0, output: 5 }
+    const post = poster({ success: true, data: { usage: HALF, tokens } })
+    await expect(createContextApi(post, 'dsh-1').read('cli-codex')).resolves.toEqual({ usage: HALF, tokens })
     const [url, init] = vi.mocked(post).mock.calls[0] ?? ['', {}]
     expect(url).toBe(CONTEXT_ROUTE)
     expect(typeof init.body === 'string' ? JSON.parse(init.body) : undefined).toEqual({
@@ -139,9 +140,8 @@ describe('context API', () => {
   })
 
   it('reads no figures as none, and a failure as an error', async () => {
-    await expect(createContextApi(poster({ success: true, data: { usage: null } }), 'dsh-1').read('x')).resolves.toBe(
-      undefined,
-    )
+    const none = poster({ success: true, data: { usage: null, tokens: { input: 1, cachedRead: 'x' } } })
+    await expect(createContextApi(none, 'dsh-1').read('x')).resolves.toEqual({})
     await expect(createContextApi(poster({ success: false }, 500), 'dsh-1').read('x')).rejects.toThrow('HTTP 500')
     const broken: PostJson = vi.fn(() =>
       Promise.resolve({ ok: false, status: 502, json: () => Promise.reject(new Error('html')) } as unknown as Response),

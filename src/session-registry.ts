@@ -13,6 +13,8 @@ import type { CliSession, PermissionAsk } from './cli-session.ts'
 import { CLI_TOOL_NAME, cliRoute, DEFAULT_MODEL_ID } from './constants.ts'
 import type { CliChoiceList, CliModeList, CliSpeedList } from './model-options.ts'
 import type { ContextUsage } from './session/context-usage.ts'
+import type { TokenUsage } from './session/token-usage.ts'
+import { addTokens } from './session/token-usage.ts'
 import type { PtcWrap } from './session/ptc-call.ts'
 import type { ToolOutcome } from './tool-record.ts'
 
@@ -75,7 +77,9 @@ interface LiveSession {
 /** The last context figures a stopped CLI reported, and the route they belong to. */
 interface LastReading {
   readonly provider: string
-  readonly usage: ContextUsage
+  readonly usage?: ContextUsage | undefined
+  /** What every stopped process of this CLI spent, so the sum survives a restart. */
+  readonly tokens?: TokenUsage | undefined
 }
 
 /** The CLI settings a user can pick before the CLI has started. */
@@ -229,6 +233,21 @@ export class CliSessionRegistry {
     if (own !== undefined) return own
     const last = this.lastReadings.get(sessionId)
     return last?.provider === provider ? last.usage : undefined
+  }
+
+  /**
+   * Read the tokens a session's CLI has spent across its turns, its stopped processes included.
+   * @param sessionId - the harness session.
+   * @param provider - the CLI route the composer is showing.
+   * @returns the sum, or undefined while that CLI has reported none.
+   */
+  tokenUsageFor(sessionId: string, provider: string): TokenUsage | undefined {
+    const live = this.sessions.get(sessionId)
+    const last = this.lastReadings.get(sessionId)
+    return addTokens(
+      last?.provider === provider ? last.tokens : undefined,
+      live?.provider === provider ? live.session.tokenUsage : undefined,
+    )
   }
 
   /**
@@ -459,15 +478,22 @@ export class CliSessionRegistry {
     this.turnMessages = new Map([...this.turnMessages, [sessionId, new Set([...messages, id])]])
   }
 
+  /** Hand a stopping process's figures to the session, adding its tokens to those carried. */
+  private keepReadings(sessionId: string, live: LiveSession): void {
+    const last = this.lastReadings.get(sessionId)
+    const carried = last?.provider === live.provider ? last : undefined
+    const usage = live.session.contextUsage ?? carried?.usage
+    const tokens = addTokens(carried?.tokens, live.session.tokenUsage)
+    if (usage === undefined && tokens === undefined) return
+    this.lastReadings = new Map([...this.lastReadings, [sessionId, { provider: live.provider, usage, tokens }]])
+  }
+
   /** Stop the process only; the harness session and its open turn carry on. */
   private stopSession(sessionId: string, reason?: string): void {
     const live = this.sessions.get(sessionId)
     if (live === undefined) return
     this.sessions = without(this.sessions, sessionId)
-    const usage = live.session.contextUsage
-    if (usage !== undefined) {
-      this.lastReadings = new Map([...this.lastReadings, [sessionId, { provider: live.provider, usage }]])
-    }
+    this.keepReadings(sessionId, live)
     const stoppedSelf = live.session.dispose(false, reason).catch((error: unknown) => {
       this.deps.warn(`ccgui: failed to stop ${live.provider}: ${String(error)}`)
     })

@@ -74,3 +74,24 @@ describe('CliSession context usage', () => {
     expect(session.contextUsage).toEqual({ used: 40_000, size: 200_000 })
   })
 })
+
+// The composer's token meter sums what each turn reports, kept apart from the harness's own.
+describe('CliSession spent tokens', () => {
+  it('sums the usage of every turn, cache counters included', async () => {
+    const turn = () => ({
+      stopReason: 'end_turn' as const,
+      usage: { totalTokens: 135, inputTokens: 10, outputTokens: 20, cachedReadTokens: 100, cachedWriteTokens: 5 },
+    })
+    const { session } = setup(turn, turn)
+    expect(session.tokenUsage).toBeUndefined()
+    await collect(session.stream({ messages: [user('1', 'hi')] }))
+    await collect(session.stream({ messages: [user('1', 'hi'), user('2', 'again')] }))
+    expect(session.tokenUsage).toEqual({ input: 20, cachedRead: 200, cachedWrite: 10, output: 40 })
+  })
+
+  it('leaves the sum alone for a turn that reports no usage', async () => {
+    const { session } = setup(() => ({ stopReason: 'end_turn', usage: null }))
+    await collect(session.stream({ messages: [user('1', 'hi')] }))
+    expect(session.tokenUsage).toBeUndefined()
+  })
+})

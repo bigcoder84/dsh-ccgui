@@ -25,6 +25,7 @@ import { createCommitSettingsApi } from './commit-settings-api.ts'
 import { contextApiFor } from './context-api.ts'
 import { CliContextMeter } from './context-meter.tsx'
 import { CONTEXT_METER_STYLES } from './context-meter-styles.ts'
+import { TOKEN_METER_STYLES } from './token-meter-styles.ts'
 import { createLastSelections } from './last-selections.ts'
 import type { LastSelectionsStorage } from './last-selections.ts'
 import type { CliPrefs, CliPrefsStorage } from './cli-prefs.ts'
@@ -132,7 +133,7 @@ const BROWSER_STORAGE: ScriptStorage &
 function installStyles(): () => void {
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-ccgui'
-  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}${USAGE_STYLES}`
+  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}${TOKEN_METER_STYLES}${USAGE_STYLES}`
   document.head.append(tag)
   return () => {
     tag.remove()
@@ -227,8 +228,8 @@ function registerComposerSlots(ctx: ClientContext, cliPrefs: CliPrefs): void {
 }
 
 /**
- * Put the CLI session's context meter below the composer, where the harness shows its own. The
- * harness's meter stays empty on a CLI session, so the two never show together.
+ * Put the CLI session's token and context meters below the composer, where the harness shows
+ * its own. The harness's stay empty on a CLI session, so the two sets never show together.
  * @param ctx - the plugin's client context.
  */
 function registerContextMeter(ctx: ClientContext): void {

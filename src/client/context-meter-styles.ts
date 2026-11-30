@@ -6,6 +6,12 @@
  * @module dsh-ccgui/client/context-meter-styles
  */
 
+/**
+ * Holds the token meter and the context meter side by side. The dock slot lays its entries out
+ * as one flex row, so `order` puts them after the harness's round and step count, as the
+ * harness orders its own.
+ */
+export const METER_DOCK_CLASS = 'dsh-cli-meters'
 export const METER_CLASS = 'dsh-cli-context'
 export const METER_TRIGGER_CLASS = 'dsh-cli-context-trigger'
 export const METER_TRACK_CLASS = 'dsh-cli-context-track'
@@ -21,6 +27,7 @@ export const METER_SEGMENT_CLASS = 'dsh-cli-context-segment'
 const TRY = '--dsh-cli-context'
 
 export const CONTEXT_METER_STYLES = `
+.${METER_DOCK_CLASS} { display: inline-flex; align-items: center; gap: 12px; flex: none; order: 1; }
 .${METER_CLASS} { display: inline-flex; flex: none; }
 .${METER_TRIGGER_CLASS} {
   anchor-name: var(--dsh-cli-context-anchor);

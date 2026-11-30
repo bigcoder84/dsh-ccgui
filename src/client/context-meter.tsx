@@ -15,10 +15,11 @@ import { createPortal } from 'react-dom'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { isCliRoute } from '../constants.ts'
 import type { DirectoryState } from './choices.ts'
-import type { ContextApi, ContextUsage } from './context-api.ts'
+import type { ContextApi, ContextReading, ContextUsage } from './context-api.ts'
 import {
   METER_BAR_CLASS,
   METER_CLASS,
+  METER_DOCK_CLASS,
   METER_FIGURES_CLASS,
   METER_FILL_CLASS,
   METER_HEADER_CLASS,
@@ -29,11 +30,16 @@ import {
   METER_TRACK_CLASS,
   METER_TRIGGER_CLASS,
 } from './context-meter-styles.ts'
+import { useDismiss } from './meter-dismiss.ts'
+import { formatTokens } from './token-format.ts'
 import { menuModels } from './menu-models.ts'
 import type { SessionFacts } from './session-facts.ts'
 import { useRunning } from './session-facts.ts'
 import type { Store } from './store.ts'
 import { useStore } from './store.ts'
+import { TokenMeter } from './token-meter.tsx'
+
+export { formatTokens } from './token-format.ts'
 
 /** The harness's own wording for its meter, so both read the same. */
 const USED_LABEL = '上下文已用'
@@ -52,20 +58,6 @@ export interface ContextMeterInjected {
   context?: ContextApi
 }
 
-/**
- * A token count as the harness's meter writes it: under 1,000 as is, then K or M, with one
- * decimal below 100 of the unit.
- * @param value - token count.
- * @returns the compact count.
- */
-export function formatTokens(value: number): string {
-  const scaled = (candidate: number): string =>
-    candidate >= 100 ? String(Math.round(candidate)) : String(Math.round(candidate * 10) / 10)
-  if (value < 1_000) return String(value)
-  if (value < 1_000_000) return `${scaled(value / 1_000)}K`
-  return `${scaled(value / 1_000_000)}M`
-}
-
 const percentOf = ({ used, size }: ContextUsage): number => Math.min(100, Math.round((used / size) * 100))
 
 /**
@@ -79,16 +71,16 @@ function useContextReading(
   api: ContextApi | undefined,
   provider: string | undefined,
   running: boolean,
-): ContextUsage | undefined {
-  const [usage, setUsage] = useState<ContextUsage | undefined>()
+): ContextReading {
+  const [reading, setReading] = useState<ContextReading>({})
   const refresh = useCallback(() => {
     if (api === undefined || provider === undefined) return
-    api.read(provider).then(setUsage, () => {
+    api.read(provider).then(setReading, () => {
       /* keep the last figures; the meter only reads, and the next ask may succeed */
     })
   }, [api, provider])
   useEffect(() => {
-    setUsage(undefined)
+    setReading({})
     refresh()
   }, [refresh])
   const wasRunning = useRef(running)
@@ -101,33 +93,7 @@ function useContextReading(
       clearInterval(timer)
     }
   }, [running, refresh])
-  return usage
-}
-
-/** Close on Escape or a press outside the trigger and the panel, as the harness's panel does. */
-function useDismiss(
-  open: boolean,
-  close: () => void,
-  rootRef: RefObject<HTMLSpanElement>,
-  panelRef: RefObject<HTMLDivElement>,
-): void {
-  useEffect(() => {
-    if (!open) return undefined
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') close()
-    }
-    const onPress = (event: PointerEvent): void => {
-      const target = event.target as Node | null
-      if (rootRef.current?.contains(target) === true || panelRef.current?.contains(target) === true) return
-      close()
-    }
-    document.addEventListener('keydown', onKey)
-    document.addEventListener('pointerdown', onPress)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onPress)
-    }
-  }, [open, close, rootRef, panelRef])
+  return reading
 }
 
 interface PanelProps {
@@ -208,15 +174,22 @@ function Meter({ usage }: { readonly usage: ContextUsage }): ReactElement {
 }
 
 /**
- * Render the meter for a session on a CLI that has reported its context, or nothing.
+ * Render the meters for a session on a CLI, each once the CLI has reported its figures: the
+ * tokens its turns spent, then its context, in the harness's order.
  * @param props - what the slot injected.
- * @returns the meter, or null.
+ * @returns the meters, or null.
  */
 export function CliContextMeter({ directory, session, context }: ContextMeterInjected): ReactElement | null {
   const state = useStore(directory)
   const running = useRunning(session)
   const current = menuModels(state).current?.provider
   const provider = isCliRoute(current) ? current : undefined
-  const usage = useContextReading(context, provider, running)
-  return provider === undefined || usage === undefined ? null : <Meter usage={usage} />
+  const { usage, tokens } = useContextReading(context, provider, running)
+  if (provider === undefined || (usage === undefined && tokens === undefined)) return null
+  return (
+    <span className={METER_DOCK_CLASS}>
+      {tokens === undefined ? null : <TokenMeter tokens={tokens} />}
+      {usage === undefined ? null : <Meter usage={usage} />}
+    </span>
+  )
 }

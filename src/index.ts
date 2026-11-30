@@ -271,15 +271,7 @@ export default class CliBridge extends Service {
         () => registerCommitMessageRoute(child.webServer, this.commitRouteDeps(child), child.connection),
         'ccgui: commit message route',
       )
-      child.effect(
-        () =>
-          registerContextRoute(
-            child.webServer,
-            { usageFor: (sessionId, provider) => this.registry.contextUsageFor(sessionId, provider) },
-            child.connection,
-          ),
-        'ccgui: context route',
-      )
+      child.effect(() => registerContextRoute(child.webServer, this.registry, child.connection), 'ccgui: context route')
       child.effect(() => {
         const { text, readFailed, file } = this.readHomeFile(USAGE_SETTINGS_FILE)
         const settings = { text, readFailed, write: (next: string) => file.write(next) }
