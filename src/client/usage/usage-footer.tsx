@@ -35,13 +35,19 @@ export function findAccountRow(root: Pick<ParentNode, 'querySelectorAll'>): Elem
   return null
 }
 
-/** Keep `host` right before ds-harness-remote's entry (the monitor icon), else at the row's end. */
+/**
+ * Keep `host` before ds-harness-remote's entry (the monitor icon), else at the row's end. Being
+ * anywhere before the entry is enough: another plugin placing its own node the same way (the
+ * standalone provider-usage plugin does) would otherwise swap places with `host` on every
+ * mutation, moving the rings under the pointer each frame.
+ */
 export function placeInRow(row: Element, host: Element): void {
   const remote = Array.from(row.children).find(
     (child) => child !== host && (child.matches(REMOTE_ENTRY) || child.querySelector(REMOTE_ENTRY) !== null),
   )
   if (remote) {
-    if (host.parentElement !== row || host.nextElementSibling !== remote) row.insertBefore(host, remote)
+    const beforeRemote = (host.compareDocumentPosition(remote) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    if (host.parentElement !== row || !beforeRemote) row.insertBefore(host, remote)
   } else if (host.parentElement !== row) row.append(host)
 }
 

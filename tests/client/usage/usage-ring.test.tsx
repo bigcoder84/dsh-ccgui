@@ -316,6 +316,25 @@ describe('account row', () => {
     expect(Array.from(row.children)).toEqual([name, host, remote])
   })
 
+  it('settles beside another host that also wants the spot before the remote entry', () => {
+    // The standalone provider-usage plugin places its own host the same way; if each moved
+    // itself until it sat right before the entry, the two would swap on every mutation.
+    const row = document.createElement('div')
+    const host = Object.assign(document.createElement('span'), { id: 'ours' })
+    const other = Object.assign(document.createElement('span'), { id: 'theirs' })
+    const remote = Object.assign(document.createElement('span'), { className: 'dshRemoteAccountEntry' })
+    const order = (): string[] => Array.from(row.children, (child) => child.id || child.className)
+    row.append(remote)
+    placeInRow(row, host)
+    placeInRow(row, other)
+    const settled = ['ours', 'theirs', 'dshRemoteAccountEntry']
+    expect(order()).toEqual(settled)
+    placeInRow(row, host)
+    expect(order()).toEqual(settled)
+    placeInRow(row, other)
+    expect(order()).toEqual(settled)
+  })
+
   it('prefers the native row and skips hidden or rail rows', () => {
     const root = document.createElement('div')
     root.innerHTML = `<div class="x_settingsArea_1">
