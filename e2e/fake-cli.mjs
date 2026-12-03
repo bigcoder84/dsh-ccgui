@@ -667,6 +667,48 @@ await scenario('settings: the CLI list orders the picker tabs and hides what is 
   if (restored.join() !== before.join()) throw new Error('could not restore the order')
 })
 
+// A command the CLI sends to the background outlives its turn. The bar above the input follows
+// it, and once it ends the CLI goes back to work by itself: that turn streams into the
+// conversation with nobody sending anything, as its own turn in the session log.
+const taskBar = () => page.getByRole('region', { name: '后台任务' })
+const barText = () =>
+  taskBar()
+    .innerText()
+    .catch(() => '')
+
+await scenario('background: the task shows above the input, and the CLI’s own follow-up turn streams in', async () => {
+  await newCliSession(FAKE)
+  await send('BACKGROUND 5000')
+  await idle('BACKGROUND 5000')
+  await until(async () => (await barText()).includes('运行中'), 'task bar shows the running task')
+  if (!(await barText()).includes('fake build')) throw new Error(`task bar: ${await barText()}`)
+  await shot('background-running')
+  await untilText('fake build finished, publishing', 30_000)
+  await idle('BACKGROUND 5000', 2)
+  const [, followUp] = turnEnds('BACKGROUND 5000')
+  if (followUp.data.reason.kind !== 'completed')
+    throw new Error(`follow-up ended as ${JSON.stringify(followUp.data.reason).slice(0, 200)}`)
+  await until(async () => (await barText()).includes('已完成'), 'task bar shows the task ended')
+  await shot('background-finished')
+  // The wake-up is a notice, never a prompt: the CLI got one prompt only.
+  const prompts = sessionEvents('BACKGROUND 5000').filter(
+    (event) => event.type === 'user/message' && event.data.source?.kind === 'user',
+  )
+  if (prompts.length !== 1) throw new Error(`user prompts: ${prompts.length}`)
+})
+
+await scenario('background stop: the bar stops a task, and the CLI does not follow up', async () => {
+  await newCliSession(FAKE)
+  await send('BACKGROUND 60000')
+  await idle('BACKGROUND 60000')
+  await until(async () => (await barText()).includes('运行中'), 'task bar shows the running task')
+  await taskBar().getByRole('button', { name: '停止 fake build' }).click()
+  await until(async () => (await barText()).includes('已停止'), 'task bar shows the task stopped')
+  await shot('background-stopped')
+  await sleep(1500)
+  if (turnEnds('BACKGROUND 60000').length !== 1) throw new Error('the CLI followed up a stopped task')
+})
+
 await scenario('not installed: choosing a CLI that is missing explains what is wrong', async () => {
   await newCliSession('Missing CLI')
   await send('anyone there')

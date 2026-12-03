@@ -67,6 +67,7 @@ import type { ExpansionStorage } from './worktree/worktree-expansion.ts'
 import { WORKTREE_GROUP_STYLES } from './worktree/worktree-group-styles.ts'
 import { WORKTREE_STYLES } from './worktree/worktree-styles.ts'
 import { USAGE_STYLES, createUsageStore, registerUsage } from './usage/index.ts'
+import { BACKGROUND_STYLES, registerBackground } from './background/index.ts'
 import type { UsageStorage } from './usage/index.ts'
 
 type DirectoryFace = ReturnType<PickerFace['face']>
@@ -133,7 +134,7 @@ const BROWSER_STORAGE: ScriptStorage &
 function installStyles(): () => void {
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-ccgui'
-  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}${TOKEN_METER_STYLES}${USAGE_STYLES}`
+  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}${TOKEN_METER_STYLES}${USAGE_STYLES}${BACKGROUND_STYLES}`
   document.head.append(tag)
   return () => {
     tag.remove()
@@ -271,6 +272,12 @@ export function apply(ctx: ClientContext): void {
   const cliPrefs = createCliPrefs(BROWSER_STORAGE)
   registerComposerSlots(ctx, cliPrefs)
   registerContextMeter(ctx)
+  // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
+  registerBackground(
+    ctx,
+    (sessionId) => directoryFace(ctx, sessionId),
+    (input, init) => window.fetch(input, init),
+  )
   registerSessionMarks(ctx)
   const settings = createFeatureSettings(BROWSER_STORAGE)
   // window.fetch needs its receiver, so it is wrapped rather than passed bare.

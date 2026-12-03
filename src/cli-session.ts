@@ -18,8 +18,7 @@ import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { RequestMessage, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { abortable } from './abortable.ts'
 import { AsyncQueue } from './async-queue.ts'
-import { readEffortList, readModeList, readModelList } from './model-options.ts'
-import type { CliEffortList, CliModeList, CliSpeedList } from './model-options.ts'
+import type { CliModeList, CliSpeedList } from './model-options.ts'
 import { nativeReplayState, readNativeSession, unseenUserInput } from './request-input.ts'
 import type { UserInput } from './request-input.ts'
 import { toPromptBlocks } from './prompt-images.ts'
@@ -28,10 +27,10 @@ import { UsageReadings } from './session/usage-readings.ts'
 import type { ContextUsage, TokenUsage } from './session/usage-readings.ts'
 import { driveTool } from './session/drive-tool.ts'
 import type { AskPermission } from './session/drive-tool.ts'
-import { EffortState } from './session/effort-state.ts'
-import { ModelState } from './session/model-state.ts'
-import type { ConfigOptions, ModelTarget } from './session/model-state.ts'
-import { NativeSettings } from './session/native-settings.ts'
+import type { BackgroundTask } from './session/background-tasks.ts'
+import { BackgroundWork } from './session/background-work.ts'
+import { CliSettings } from './session/cli-settings.ts'
+import type { ModelTarget } from './session/model-state.ts'
 import { errorMessage } from './session/outcomes.ts'
 import type { ReplayFields } from './session/outcomes.ts'
 import { CANCELLED, PermissionQueue } from './session/permission-queue.ts'
@@ -59,9 +58,7 @@ export class CliSession {
   private readonly startTimeoutMs: number
   private readonly tools: ToolMirror
   private readonly permissions = new PermissionQueue()
-  private readonly model: ModelState
-  private readonly effort: EffortState
-  private readonly settings: NativeSettings
+  private readonly settings: CliSettings
   private readonly turns: TurnQueue
   private seen: ReadonlySet<string>
   private transport: AcpTransport | undefined
@@ -78,18 +75,13 @@ export class CliSession {
   /** This dead session holds user input it can no longer deliver. */
   private owesInput = false
   private readonly readings = new UsageReadings()
-  /** Levels the CLI reported, by model, not yet passed on; see `onEfforts`. */
-  private heldEfforts: ReadonlyMap<string, CliEffortList | undefined> = new Map()
+  private readonly background: BackgroundWork
 
   constructor(private readonly options: CliSessionOptions) {
     this.label = options.label
     this.startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS
     this.seen = options.sentMessageIds ?? new Set()
-    this.model = new ModelState(options.knownModels, (reported, isNewSession) =>
-      this.noteOptions(reported, isNewSession),
-    )
-    this.effort = new EffortState((reported) => this.model.observe(reported))
-    this.settings = new NativeSettings(options, (reported) => this.model.observe(reported))
+    this.settings = new CliSettings(options)
     this.tools = new ToolMirror({
       mintCallId: options.mintCallId ?? (() => `cli-${randomUUID()}`),
       settleMs: options.toolSettleMs ?? DEFAULT_TOOL_SETTLE_MS,
@@ -109,7 +101,7 @@ export class CliSession {
       onEnd: (event, report) => {
         this.tools.failOpen()
         this.permissions.cancelAll()
-        this.releaseEfforts()
+        this.settings.releaseEfforts()
         if (event.type === 'turn-end') this.readings.addTurn(event.usage)
         if (report) this.events.push(event)
       },
@@ -119,6 +111,12 @@ export class CliSession {
         this.dispose(true).catch((error: unknown) => this.options.onError?.(error))
       },
       cancelGraceMs: options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS,
+    })
+    this.background = new BackgroundWork({
+      turns: this.turns,
+      target: () => this.target(),
+      ...(options.onAutonomousTurn === undefined ? {} : { onAutonomousTurn: options.onAutonomousTurn }),
+      ...(options.onError === undefined ? {} : { onError: options.onError }),
     })
   }
 
@@ -150,24 +148,38 @@ export class CliSession {
     return this.readings.tokenUsage
   }
 
+  /** The CLI's background work, oldest first; empty for a CLI that reports none. */
+  get backgroundTasks(): readonly BackgroundTask[] {
+    return this.background.list
+  }
+
+  /**
+   * Stop one of the CLI's background tasks, as the task bar asks.
+   * @param taskId - the task, as the CLI reported it.
+   * @returns whether the CLI stopped it; false for a task not running, or one it cannot stop.
+   */
+  stopBackgroundTask(taskId: string): Promise<boolean> {
+    return this.background.stop(taskId)
+  }
+
   /** The CLI's own modes, exactly as it last reported them. */
   get modes(): CliModeList | undefined {
-    return this.settings.mode.current()
+    return this.settings.modes
   }
 
   /** A mode the user picked that the CLI has not confirmed yet. */
   get pendingMode(): string | undefined {
-    return this.settings.mode.pending
+    return this.settings.pendingMode
   }
 
   /** The active model's fast mode, as the CLI last reported it; undefined while it has none. */
   get speed(): CliSpeedList | undefined {
-    return this.settings.speed.current()
+    return this.settings.speed
   }
 
   /** A fast mode the user picked that the CLI has not confirmed yet. */
   get pendingSpeed(): string | undefined {
-    return this.settings.speed.pending
+    return this.settings.pendingSpeed
   }
 
   /**
@@ -179,7 +191,7 @@ export class CliSession {
    * @throws when the CLI never offered that mode, or refuses the change.
    */
   async switchMode(mode: string, signal?: AbortSignal): Promise<CliModeList | undefined> {
-    return this.settings.change(this.settings.mode, mode, this.target(), signal)
+    return this.settings.switchMode(mode, this.target(), signal)
   }
 
   /**
@@ -191,7 +203,7 @@ export class CliSession {
    * @throws when the CLI never offered that value, or refuses the change.
    */
   async switchSpeed(value: string, signal?: AbortSignal): Promise<CliSpeedList | undefined> {
-    return this.settings.change(this.settings.speed, value, this.target(), signal)
+    return this.settings.switchSpeed(value, this.target(), signal)
   }
 
   /**
@@ -258,7 +270,9 @@ export class CliSession {
     this.tools.dropUnmirrored()
     const { acpSessionId } = this
     if (this.turns.active && !this.turns.cancelling && acpSessionId !== undefined) {
-      this.turns.beginCancel(() => this.transport?.cancel(acpSessionId))
+      this.turns.beginCancel(() => {
+        this.background.cancelTurn()
+      })
     }
     this.turns.abortLifetime()
     this.tools.failOpen()
@@ -326,45 +340,12 @@ export class CliSession {
   }
 
   /** The model goes first: switching it can change which reasoning levels and speeds exist. */
-  private async applySelection(
-    { model, reasoningEffort }: StreamRequest,
-    signal: AbortSignal | undefined,
-  ): Promise<void> {
+  private async applySelection(request: StreamRequest, signal: AbortSignal | undefined): Promise<void> {
     const where = this.target()
     if (where === undefined) return
-    await this.model.apply(model, where, signal)
-    const kept = await this.effort.apply(reasoningEffort, where, signal)
-    if (kept !== undefined && reasoningEffort !== undefined) {
-      this.events.push({
-        type: 'text',
-        notice: true,
-        text: `（${where.label} 当前模型不支持思考强度 ${reasoningEffort}，沿用 CLI 的 ${kept}。请在菜单里重新选择。）\n\n`,
-      })
-    }
-    // A mode or speed picked before the CLI started has had no session to change until now.
-    for (const notice of await this.settings.settle(where, signal)) {
+    for (const notice of await this.settings.apply(request, where, signal)) {
       this.events.push({ type: 'text', notice: true, text: notice })
     }
-  }
-
-  /**
-   * Every report of the CLI's options passes through the model state, and lands here. Only a
-   * new session's modes go to the catalog: it speaks for sessions with no CLI yet, which start
-   * where a new process does, not where this one was switched to.
-   */
-  private noteOptions(options: ConfigOptions, isNewSession: boolean): void {
-    this.effort.observe(options)
-    this.settings.observe(options)
-    const fresh = isNewSession ? readModeList(options) : undefined
-    if (fresh !== undefined) this.options.onModes?.(fresh)
-    const model = readModelList(options)?.current
-    if (model !== undefined) this.heldEfforts = new Map([...this.heldEfforts, [model, readEffortList(options)]])
-  }
-
-  private releaseEfforts(): void {
-    const held = this.heldEfforts
-    this.heldEfforts = new Map()
-    for (const [model, effort] of held) this.options.onEfforts?.(model, effort)
   }
 
   /** Steering still in the queue is not sent yet, but must not be queued a second time. */
@@ -413,12 +394,15 @@ export class CliSession {
       openTransport: this.options.openTransport,
       handlers: {
         onUpdate: (update) => this.handleUpdate(update),
+        onAsyncTask: (update) => {
+          this.background.observe(update)
+        },
         onPermission: (request) => this.handlePermission(request),
         onClosed: (error) => this.handleClosed(error),
       },
       cwd: this.options.cwd,
       nativeSessionId,
-      model: this.model,
+      model: this.settings.model,
       onTransport: (transport) => {
         this.transport = transport
       },
@@ -440,7 +424,7 @@ export class CliSession {
 
   private handleUpdate(update: SessionUpdate): void {
     if (update.sessionUpdate === 'config_option_update') {
-      this.model.observe(update.configOptions)
+      this.settings.observe(update.configOptions)
       return
     }
     if (update.sessionUpdate === 'usage_update') {
@@ -487,6 +471,7 @@ export class CliSession {
   }
 
   private settleFailure(failure: LlmError): void {
+    this.background.stopAll()
     this.turns.clearPending()
     this.turns.end({ type: 'failure', error: failure })
     this.tools.failOpen()

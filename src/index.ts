@@ -9,7 +9,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { Service } from '@deepseek-ai/cordis'
-import z from '@deepseek-ai/schemastery'
+import type z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { LlmError } from '@deepseek-ai/dsh-llm'
@@ -19,13 +19,17 @@ import type {} from '@deepseek-ai/dsh-subprocess'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import { CliBridgeAdapter } from './adapter.ts'
+import { registerBackgroundRoutes } from './background-route.ts'
 import { CliSwitchBridge } from './cli-switch-bridge.ts'
 import { readHomeFile } from './home-file.ts'
 import type { HomeFile } from './home-file.ts'
 import { registerCliSwitchRoute } from './cli-switch-routes.ts'
 import { registerContextRoute } from './context-route.ts'
 import { CliSwitches, formatSwitches, parseSwitches } from './cli-switches.ts'
+import { CONFIG_SCHEMA } from './config.ts'
+import type { Config } from './config.ts'
 import { readDefaultModel } from './default-fallback.ts'
+import { wakeHost } from './host-wake.ts'
 import { CliSession } from './cli-session.ts'
 import type { PermissionAsk } from './cli-session.ts'
 import { createCliTool } from './cli-tool.ts'
@@ -57,6 +61,7 @@ import type { UsageConnection } from './usage/index.ts'
 import type { AcpTransport, TransportHandlers } from './transport.ts'
 
 export type { CliAgentConfig } from './session-registry.ts'
+export type { Config } from './config.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -86,29 +91,6 @@ const COMMIT_SETTINGS_FILE = 'commit-message.json'
 const USAGE_SETTINGS_FILE = 'provider-usage.json'
 const MODEL_PROBE_DIR = 'model-probe'
 
-/** Plugin configuration. */
-export interface Config {
-  agents: CliAgentConfig[]
-  /** Signal-escalation grace when stopping a CLI, in milliseconds. */
-  disposeGraceMs: number
-  /** Time after stdin EOF for a CLI to exit by itself, in milliseconds. */
-  disposeEofGraceMs: number
-  /** Time a cancelled CLI may take to end its turn before it is abandoned, in milliseconds. */
-  cancelGraceMs: number
-  /** Time a CLI may take to start and accept a session, which must allow for a cold `npx` download. */
-  startTimeoutMs: number
-  /** Stateless, non-CLI provider for auto-review requests; empty leaves auto-review off. */
-  reviewProvider: string
-  /** Model on that provider; empty picks its first listed model. */
-  reviewModel: string
-  /** Non-CLI provider for the 变更 panel's AI commit message; empty falls back to the review route, then the default model. */
-  commitProvider: string
-  /** Model on that provider; empty picks its first listed model. */
-  commitModel: string
-  /** System prompt for the AI commit message; empty uses the built-in one. */
-  commitPrompt: string
-}
-
 const REVIEW_ROUTE_UNSET =
   '「EXP 自动审查」需要一个独立的审查模型，插件不会替你挑选：请在插件配置里设置 reviewProvider（以及可选的 reviewModel），或用 /permission 改用其它访问模式。'
 const REVIEW_ROUTE_IS_CLI = '「EXP 自动审查」的 reviewProvider 不能是 CLI，请设置为 DeepSeek 等非 CLI 的模型提供方。'
@@ -125,28 +107,7 @@ interface ReviewRoute {
 export default class CliBridge extends Service {
   static inject = ['llm', 'agents', 'subprocess', 'tools']
 
-  static Config: z<Config> = z.object({
-    agents: z
-      .array(
-        z.object({
-          id: z.string().required(),
-          name: z.string().required(),
-          command: z.string().required(),
-          args: z.array(z.string()).default([]),
-          env: z.dict(z.string()).default({}),
-        }),
-      )
-      .default([]),
-    disposeGraceMs: z.number().min(1).default(3_000),
-    disposeEofGraceMs: z.number().min(1).default(6_000),
-    cancelGraceMs: z.number().min(1).default(10_000),
-    startTimeoutMs: z.number().min(1).default(120_000),
-    reviewProvider: z.string().default(''),
-    reviewModel: z.string().default(''),
-    commitProvider: z.string().default(''),
-    commitModel: z.string().default(''),
-    commitPrompt: z.string().default(''),
-  })
+  static Config: z<Config> = CONFIG_SCHEMA
 
   private readonly registry: CliSessionRegistry
   private readonly catalog: CliModelCatalog
@@ -272,6 +233,10 @@ export default class CliBridge extends Service {
         'ccgui: commit message route',
       )
       child.effect(() => registerContextRoute(child.webServer, this.registry, child.connection), 'ccgui: context route')
+      child.effect(
+        () => registerBackgroundRoutes(child.webServer, this.registry, child.connection),
+        'ccgui: background routes',
+      )
       child.effect(() => {
         const { text, readFailed, file } = this.readHomeFile(USAGE_SETTINGS_FILE)
         const settings = { text, readFailed, write: (next: string) => file.write(next) }
@@ -497,6 +462,9 @@ export default class CliBridge extends Service {
       onModes: (modes) => this.catalog.learnModes(provider, modes),
       readImage: (ref, signal) => this.readImage(ref, signal),
       onError: (error) => this.ctx.logger.warn(`ccgui: ${agent.name}: ${String(error)}`),
+      onAutonomousTurn: (reason) => {
+        wakeHost({ getAgent: (id) => this.ctx.agents.get(id), warn: (m) => this.ctx.logger.warn(m) }, sessionId, reason)
+      },
       openTransport: (handlers) => this.openTransport(agent, cwd, handlers),
     })
   }

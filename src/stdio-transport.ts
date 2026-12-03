@@ -8,6 +8,8 @@
 import { Readable, Writable } from 'node:stream'
 import { client, methods, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
+import { ASYNC_TASK_NOTIFICATION, relayAsyncTasks } from './async-task-relay.ts'
+import { ASYNC_TASK_STOP_METHOD, ASYNC_TASKS_CLIENT_META, readAsyncTaskUpdate, readStopAnswer } from './async-tasks.ts'
 import { readSteerOutcome, steeringParams, STEERING_METHOD } from './steering.ts'
 import type { AcpTransport, TransportHandlers } from './transport.ts'
 
@@ -182,11 +184,20 @@ function connectAgent(child: SubprocessHandle, handlers: TransportHandlers) {
       handlers.onUpdate(params.update)
       return Promise.resolve()
     })
+    .onNotification(
+      ASYNC_TASK_NOTIFICATION,
+      (params) => params,
+      ({ params }) => {
+        const update = readAsyncTaskUpdate((params as { update?: unknown } | null)?.update)
+        if (update !== undefined) handlers.onAsyncTask?.(update)
+        return Promise.resolve()
+      },
+    )
     .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
     .connect(
       ndJsonStream(
         Writable.toWeb(child.stdin as Writable) as WritableStream<Uint8Array>,
-        Readable.toWeb(child.stdout as Readable) as ReadableStream<Uint8Array>,
+        (Readable.toWeb(child.stdout as Readable) as ReadableStream<Uint8Array>).pipeThrough(relayAsyncTasks()),
       ),
     ).agent
 }
@@ -243,6 +254,8 @@ function sessionOperations(
         /* a gone process is reported by closed */
       })
     },
+    stopAsyncTask: async (sessionId, taskId) =>
+      readStopAnswer(await untilClosed(agent.request(ASYNC_TASK_STOP_METHOD, { sessionId, asyncTaskId: taskId }))),
   }
 }
 
@@ -260,13 +273,14 @@ export function openStdioTransport(spec: StdioTransportSpec, handlers: Transport
   let disposal: Promise<void> | undefined
 
   return {
-    // No client capabilities are advertised: the CLI keeps using its own file
-    // system and terminal, and the harness only observes what it reports.
+    // No file system or terminal is offered: the CLI keeps using its own, and the
+    // harness only observes what it reports. Background work is asked for, so a turn
+    // the CLI starts on its own after a background command reaches the harness.
     initialize: () =>
       untilClosed(
         agent.request(methods.agent.initialize, {
           protocolVersion: PROTOCOL_VERSION,
-          clientCapabilities: {},
+          clientCapabilities: { _meta: ASYNC_TASKS_CLIENT_META },
         }),
       ),
     ...sessionOperations(agent, untilClosed, turnStderr(child)),

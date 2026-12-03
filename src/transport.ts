@@ -13,6 +13,7 @@ import type {
   StopReason,
   Usage,
 } from '@agentclientprotocol/sdk'
+import type { AsyncTaskUpdate } from './async-tasks.ts'
 import type { SteerOutcome } from './steering.ts'
 
 export type { SteerOutcome } from './steering.ts'
@@ -21,6 +22,8 @@ export type { SteerOutcome } from './steering.ts'
 export interface TransportHandlers {
   /** One `session/update` notification. */
   onUpdate(update: SessionUpdate): void
+  /** One update of the `asyncTasks` extension, in order with the `session/update`s around it. */
+  onAsyncTask?(update: AsyncTaskUpdate): void
   /** One `session/request_permission` request; the CLI blocks until this settles. */
   onPermission(request: RequestPermissionRequest): Promise<RequestPermissionResponse>
   /** The process or connection ended, expectedly or not. */
@@ -69,6 +72,12 @@ export interface AcpTransport {
    */
   steer(sessionId: string, blocks: readonly ContentBlock[]): Promise<SteerOutcome>
   cancel(sessionId: string): void
+  /**
+   * Stop one task of the `asyncTasks` extension; for a turn the CLI started on its own, that
+   * interrupts the turn. Only for a task the CLI reported.
+   * @returns whether the CLI stopped it.
+   */
+  stopAsyncTask(sessionId: string, taskId: string): Promise<boolean>
   /** Stops the CLI. `force` skips the wait for it to exit by itself. */
   dispose(force?: boolean): Promise<void>
 }

@@ -8,6 +8,7 @@ import type {
   SessionUpdate,
   StopReason,
 } from '@agentclientprotocol/sdk'
+import type { AsyncTaskUpdate } from '../../src/async-tasks.ts'
 import type { AcpTransport, PromptOutcome, SessionInfo, SteerOutcome, TransportHandlers } from '../../src/transport.ts'
 
 /** Script for one `session/prompt`: drive the fake, then return the stop reason, with usage if it matters. */
@@ -24,6 +25,9 @@ export class FakeTransport implements AcpTransport {
   readonly prompts: (readonly ContentBlock[])[] = []
   readonly promptSessions: string[] = []
   readonly cancelled: string[] = []
+  readonly stoppedTasks: string[] = []
+  /** Answers `stopAsyncTask`; a test that stops tasks scripts what the CLI then reports. */
+  stopTaskScript: (taskId: string) => boolean = () => true
   readonly newSessions: string[] = []
   readonly resumed: string[] = []
   readonly loaded: string[] = []
@@ -138,6 +142,11 @@ export class FakeTransport implements AcpTransport {
     this.cancelled.push(sessionId)
   }
 
+  stopAsyncTask(sessionId: string, taskId: string): Promise<boolean> {
+    this.stoppedTasks.push(taskId)
+    return Promise.resolve().then(() => this.stopTaskScript(taskId))
+  }
+
   dispose(force = false): Promise<void> {
     this.disposed = true
     this.disposedForcefully ||= force
@@ -151,6 +160,14 @@ export class FakeTransport implements AcpTransport {
    */
   update(update: SessionUpdate): void {
     this.handlers.onUpdate(update)
+  }
+
+  /**
+   * Send one update of the `asyncTasks` extension.
+   * @param update - the update.
+   */
+  asyncTask(update: AsyncTaskUpdate): void {
+    this.handlers.onAsyncTask?.(update)
   }
 
   /**

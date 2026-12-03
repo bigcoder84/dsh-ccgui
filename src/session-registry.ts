@@ -12,6 +12,7 @@ import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import type { CliSession, PermissionAsk } from './cli-session.ts'
 import { CLI_TOOL_NAME, cliRoute, DEFAULT_MODEL_ID } from './constants.ts'
 import type { CliChoiceList, CliModeList, CliSpeedList } from './model-options.ts'
+import type { BackgroundTask } from './session/background-tasks.ts'
 import type { ContextUsage } from './session/context-usage.ts'
 import type { TokenUsage } from './session/token-usage.ts'
 import { addTokens } from './session/token-usage.ts'
@@ -233,6 +234,42 @@ export class CliSessionRegistry {
     if (own !== undefined) return own
     const last = this.lastReadings.get(sessionId)
     return last?.provider === provider ? last.usage : undefined
+  }
+
+  /**
+   * Read the background work of a session's CLI.
+   * @param sessionId - the harness session.
+   * @param provider - the CLI route the composer is showing.
+   * @returns its tasks, oldest first; empty while that CLI is not running there.
+   */
+  backgroundTasksFor(sessionId: string, provider: string): readonly BackgroundTask[] {
+    const live = this.sessions.get(sessionId)
+    return live?.provider === provider ? live.session.backgroundTasks : []
+  }
+
+  /**
+   * Stop one background task of a session's CLI.
+   * @param sessionId - the harness session.
+   * @param provider - the CLI route the composer is showing.
+   * @param taskId - the task.
+   * @returns whether the CLI stopped it.
+   */
+  stopBackgroundTask(sessionId: string, provider: string, taskId: string): Promise<boolean> {
+    const live = this.sessions.get(sessionId)
+    return live?.provider === provider ? live.session.stopBackgroundTask(taskId) : Promise.resolve(false)
+  }
+
+  /**
+   * Count the running background tasks of every live session, for the session list.
+   * @returns the count by harness session, for sessions with any.
+   */
+  runningBackgroundTasks(): Readonly<Record<string, number>> {
+    return Object.fromEntries(
+      [...this.sessions].flatMap(([sessionId, { session }]) => {
+        const running = session.backgroundTasks.filter((task) => task.state === 'running').length
+        return running === 0 ? [] : [[sessionId, running]]
+      }),
+    )
   }
 
   /**

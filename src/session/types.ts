@@ -53,6 +53,13 @@ export interface CliSessionOptions {
   readonly onSpeedRefused?: (value: string) => void
   /** Reads pasted images from the harness; absent when it has no attachment service. */
   readonly readImage?: ReadImage
+  /**
+   * Told when the CLI starts a turn on its own, with no prompt behind it, typically once a
+   * background command finished. The harness is not reading then, so it has to be woken to
+   * read that turn.
+   * @param reason - why the CLI went back to work, for the user.
+   */
+  readonly onAutonomousTurn?: (reason: string) => void
   /** Receives failures that have no caller left to reject. */
   readonly onError?: (error: unknown) => void
   /** User messages an earlier CLI process for this harness session received. */

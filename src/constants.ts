@@ -80,6 +80,22 @@ export const CLI_SWITCH_ROUTE = '/dsh-ccgui/clis'
 /** The route the composer's context meter reads: how full a CLI session says its context is. */
 export const CONTEXT_ROUTE = '/dsh-ccgui/context'
 
+/**
+ * Prefix of the background task routes: the composer's task bar and the session list call
+ * `<prefix>/<operation>`, one of {@link BACKGROUND_OPERATIONS}.
+ */
+export const BACKGROUND_ROUTE_PREFIX = '/dsh-ccgui/background'
+
+/** The background task operations under {@link BACKGROUND_ROUTE_PREFIX}. */
+export const BACKGROUND_OPERATIONS = {
+  /** POST `{ sessionId, provider }`: the tasks of that session's CLI. */
+  list: 'list',
+  /** POST `{ sessionId, provider, taskId }`: stop one of them. */
+  stop: 'stop',
+  /** GET: how many tasks are running in each session, by session id. */
+  running: 'running',
+} as const
+
 /** The route the 变更 panel's AI button posts to: a commit message for the selected files. */
 export const COMMIT_MESSAGE_ROUTE = '/dsh-ccgui/commit-message'
 

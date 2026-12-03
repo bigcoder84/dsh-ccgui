@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest'
 import type { SessionUpdate } from '@agentclientprotocol/sdk'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { openStdioTransport } from '../src/stdio-transport.ts'
+import { ASYNC_TASKS_CLIENT_META } from '../src/async-tasks.ts'
+import type { AsyncTaskUpdate } from '../src/async-tasks.ts'
 import type { AcpTransport } from '../src/transport.ts'
 import { FakeSubprocess, type FakeSubprocessOptions } from './fixtures/fake-subprocess.ts'
 
@@ -48,6 +50,8 @@ function spawnForTest(spec: SubprocessSpawnSpec): SubprocessHandle {
 interface Harness {
   readonly transport: AcpTransport
   readonly updates: SessionUpdate[]
+  /** Updates and task updates together, in the order they arrived. */
+  readonly order: string[]
   readonly closed: Error[]
   readonly cwd: string
 }
@@ -57,17 +61,24 @@ function open(
   spawnChild: (spec: SubprocessSpawnSpec) => SubprocessHandle = spawnForTest,
 ): Harness {
   const updates: SessionUpdate[] = []
+  const order: string[] = []
   const closed: Error[] = []
   const cwd = mkdtempSync(join(tmpdir(), 'ccgui-'))
+  const describeTask = (task: AsyncTaskUpdate): string =>
+    task.kind === 'state' ? `${task.id}:${task.state}` : `${task.id}:${task.kind}`
   const transport = openStdioTransport(
     { argv, cwd, env: {}, graceMs: 200, eofGraceMs: 500, spawn: spawnChild },
     {
-      onUpdate: (update) => updates.push(update),
+      onUpdate: (update) => {
+        updates.push(update)
+        order.push(update.sessionUpdate)
+      },
+      onAsyncTask: (task) => order.push(describeTask(task)),
       onPermission: () => Promise.resolve({ outcome: { outcome: 'selected', optionId: 'once' } }),
       onClosed: (error) => closed.push(error),
     },
   )
-  return { transport, updates, closed, cwd }
+  return { transport, updates, order, closed, cwd }
 }
 
 const text = (value: string) => [{ type: 'text' as const, text: value }]
@@ -83,6 +94,35 @@ describe('openStdioTransport', () => {
       usage: { totalTokens: 1200, inputTokens: 150, outputTokens: 50, cachedReadTokens: 1000 },
     })
     expect(updates.map((update) => update.sessionUpdate)).toEqual(['agent_thought_chunk', 'agent_message_chunk'])
+    await transport.dispose()
+  })
+
+  it('asks for background work and reports it in order with the turn around it', async () => {
+    const { transport, order, cwd } = open()
+    await transport.initialize()
+    const { sessionId } = await transport.newSession(cwd)
+    await transport.prompt(sessionId, text('BACKGROUND 20'))
+    await expect.poll(() => order.at(-1), { timeout: 2000 }).toBe('autonomous-turn-2:completed')
+    expect(order).toEqual([
+      'tool_call',
+      'bg-1:spawned',
+      'agent_message_chunk',
+      'bg-1:completed',
+      'autonomous-turn-2:spawned',
+      'agent_message_chunk',
+      'autonomous-turn-2:completed',
+    ])
+    await transport.dispose()
+  })
+
+  it('stops a background task', async () => {
+    const { transport, order, cwd } = open()
+    await transport.initialize()
+    const { sessionId } = await transport.newSession(cwd)
+    await transport.prompt(sessionId, text('BACKGROUND 5000'))
+    await expect(transport.stopAsyncTask(sessionId, 'bg-1')).resolves.toBe(true)
+    expect(order.at(-1)).toBe('bg-1:stopped')
+    await expect(transport.stopAsyncTask(sessionId, 'bg-1')).resolves.toBe(false)
     await transport.dispose()
   })
 
@@ -242,7 +282,7 @@ function openFake(options: FakeSubprocessOptions = {}): Harness & { readonly fak
       onClosed: (error) => closed.push(error),
     },
   )
-  return { transport, updates, closed, cwd, fake }
+  return { transport, updates, order: [], closed, cwd, fake }
 }
 
 const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -296,7 +336,7 @@ describe('openStdioTransport over a scripted subprocess', () => {
     transport.cancel('s5')
     await expect.poll(() => fake.received.length).toBe(9)
     expect(fake.received.map(({ method, params }) => ({ method, params }))).toEqual([
-      { method: 'initialize', params: { protocolVersion: 1, clientCapabilities: {} } },
+      { method: 'initialize', params: { protocolVersion: 1, clientCapabilities: { _meta: ASYNC_TASKS_CLIENT_META } } },
       { method: 'session/new', params: { cwd: '/a', mcpServers: [] } },
       { method: 'session/resume', params: { sessionId: 's1', cwd: '/b', mcpServers: [] } },
       { method: 'session/load', params: { sessionId: 's2', cwd: '/c', mcpServers: [] } },

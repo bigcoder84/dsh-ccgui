@@ -5,6 +5,9 @@
 //   AUTO <file>    create the file without asking
 //   READ           run a read tool that reports no permission request
 //   HANG           run until session/cancel
+//   BACKGROUND <ms>  start a background task, end the turn, and after <ms> finish the task
+//                  and run a follow-up turn of its own, as the Claude adapter does. Task
+//                  updates go out only to a client that asked for `asyncTasks`.
 //   CRASH          exit with code 3
 //   WHICH MODEL    report the selected model
 //   WHICH SPEED    report whether fast mode is on, as the turn would run
@@ -70,6 +73,10 @@ const waiting = new Map()
 let nextRequestId = 1000
 let nextToolId = 1
 let cancelTurn
+let asyncTasks = false
+let nextTaskId = 1
+/** Running background tasks and follow-up turns, by task id, with how to stop each. */
+const tasks = new Map()
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
 const respond = (id, result) => send({ id, result })
@@ -189,6 +196,67 @@ function hang(sessionId) {
   })
 }
 
+function taskUpdate(sessionId, body) {
+  if (asyncTasks) update(sessionId, body)
+}
+
+function endTask(sessionId, taskId, state) {
+  if (!tasks.delete(taskId)) return false
+  taskUpdate(sessionId, { sessionUpdate: 'async_task_state_update', asyncTaskId: taskId, state })
+  return true
+}
+
+/** The turn the CLI starts by itself once its background task is done. */
+function followUp(sessionId, name) {
+  const turnId = `autonomous-turn-${nextTaskId++}`
+  const description = `Background command "${name}" completed (exit code 0)`
+  taskUpdate(sessionId, {
+    sessionUpdate: 'async_task_spawned',
+    asyncTaskId: turnId,
+    name: 'Claude is working',
+    taskType: 'turn',
+    description,
+    canStop: true,
+  })
+  const timer = setTimeout(() => {
+    say(sessionId, `${name} finished, publishing`)
+    endTask(sessionId, turnId, 'completed')
+  }, 30)
+  tasks.set(turnId, () => clearTimeout(timer))
+}
+
+function background(sessionId, delay) {
+  const taskId = `bg-${nextTaskId++}`
+  const name = 'fake build'
+  update(sessionId, {
+    sessionUpdate: 'tool_call',
+    toolCallId: `tool-${nextToolId++}`,
+    title: 'npm run build',
+    kind: 'execute',
+    status: 'completed',
+    rawInput: { command: 'npm run build', run_in_background: true },
+  })
+  taskUpdate(sessionId, {
+    sessionUpdate: 'async_task_spawned',
+    asyncTaskId: taskId,
+    name,
+    taskType: 'shell',
+    canStop: true,
+  })
+  const timer = setTimeout(() => {
+    if (endTask(sessionId, taskId, 'completed')) followUp(sessionId, name)
+  }, delay)
+  tasks.set(taskId, () => clearTimeout(timer))
+  say(sessionId, 'started in background')
+  return 'end_turn'
+}
+
+function stopTask(id, { sessionId, asyncTaskId }) {
+  const stop = tasks.get(asyncTaskId)
+  stop?.()
+  respond(id, { stopped: endTask(sessionId, asyncTaskId, 'stopped') })
+}
+
 // What CodeBuddy actually returns for an exhausted free-model quota: a stringified
 // JSON-RPC error on `codebuddy.ai/errorMessage`, plus ids that are not a reason.
 const QUOTA_MESSAGE =
@@ -230,6 +298,8 @@ function runPrompt(sessionId, text) {
       return readTool(sessionId)
     case 'HANG':
       return hang(sessionId)
+    case 'BACKGROUND':
+      return background(sessionId, Number(argument ?? 50))
     case 'CRASH':
       return process.exit(3)
     default:
@@ -242,6 +312,7 @@ function runPrompt(sessionId, text) {
 async function handleRequest({ id, method, params }) {
   switch (method) {
     case 'initialize':
+      asyncTasks = params.clientCapabilities?._meta?.jetbrains?.air?.capabilities?.includes('asyncTasks') === true
       return respond(id, { protocolVersion: 1, agentCapabilities: capabilities, authMethods: [] })
     case 'session/new': {
       const sessionId = `fake-${sessions.size + 1}`
@@ -257,6 +328,8 @@ async function handleRequest({ id, method, params }) {
       if (params.configId === 'mode') currentMode = params.value
       if (params.configId === 'fast-mode') fastMode = params.value
       return respond(id, { configOptions: configOptions() })
+    case '_session/async_task/stop':
+      return stopTask(id, params)
     case 'session/delete':
     case 'session/close':
       sessions.delete(params.sessionId)

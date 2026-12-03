@@ -2,6 +2,7 @@
  * CLI turns for one session: prompts waiting their turn, the turn in flight, and
  * cancelling it. Only one turn runs at a time. Steering sent mid-turn goes into the
  * running turn when the CLI takes it, and otherwise waits here to run as the next turn.
+ * The turn in flight can also be one the CLI started on its own, with no prompt behind it.
  * @module dsh-ccgui/session/turn-queue
  */
 
@@ -62,6 +63,8 @@ export class TurnQueue {
   private generation = 0
   /** The end of a turn that finished while a steer was on the wire. */
   private heldEnd: TurnEnd | undefined
+  /** The CLI's task for the turn in flight, when the CLI started that turn on its own. */
+  private adoptedTask: string | undefined
 
   constructor(private readonly hooks: TurnHooks) {}
 
@@ -73,6 +76,11 @@ export class TurnQueue {
   /** Whether the turn in flight has been asked to stop. */
   get cancelling(): boolean {
     return this.stopping
+  }
+
+  /** The CLI's task for the turn in flight, when the CLI started that turn on its own. */
+  get adopted(): string | undefined {
+    return this.adoptedTask
   }
 
   /** Whether a turn is running or waiting, or a steer is still unanswered. */
@@ -110,6 +118,23 @@ export class TurnQueue {
     this.steerChain = this.steerChain.then(() => this.steer(prompt, generation))
   }
 
+  /**
+   * Take a turn the CLI started on its own as the turn in flight. No prompt goes out, and
+   * prompts wait behind it as behind any turn. It ends through {@link end}, once the CLI
+   * reports that its task ended.
+   * @param taskId - the CLI's task standing for the turn.
+   * @returns false, taking nothing, while a turn of this plugin's runs or waits.
+   */
+  adopt(taskId: string): boolean {
+    if (this.busy) return false
+    this.adoptedTask = taskId
+    this.running = true
+    this.heldEnd = undefined
+    this.ended = Promise.withResolvers<void>()
+    this.lifetime = new AbortController()
+    return true
+  }
+
   clearPending(): void {
     this.pending = []
     this.steering = []
@@ -140,6 +165,7 @@ export class TurnQueue {
   end(event: TurnEnd): void {
     if (!this.running) return
     this.running = false
+    this.adoptedTask = undefined
     clearTimeout(this.cancelTimer)
     const wasCancelling = this.stopping
     this.stopping = false

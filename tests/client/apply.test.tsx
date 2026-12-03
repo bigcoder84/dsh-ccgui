@@ -130,12 +130,14 @@ describe('apply', () => {
     expect(inject).toEqual(['slots', 'modelDirectories', 'sessions'])
   })
 
-  it('registers the model picker, the session marks, the context meter and the settings section in their slots', () => {
+  it('registers the model picker, the session marks, the context meter, the background views and the settings section in their slots', () => {
     const h = harness()
     expect(h.registrations.map(({ options }) => [options.id, options.name, options.order])).toEqual([
       ['dsh-ccgui.picker', 'conversation.input.right', 1000],
       ['dsh-ccgui.session-mark', 'sidebar.session.row.leading', 20],
       ['dsh-ccgui.context-meter', 'conversation.composer.dock', undefined],
+      ['dsh-ccgui.background-tasks', 'conversation.input.dock', 10],
+      ['dsh-ccgui.background-badge', 'sidebar.session.row.trailing', undefined],
       ['dsh-ccgui.session-status-mark', 'sidebar.session.row.trailing', undefined],
       ['dsh-ccgui.usage', 'sidebar.footer.action', undefined],
       ['dsh-ccgui.settings', 'settings.section', 50],
@@ -172,6 +174,7 @@ describe('apply', () => {
     expect(tag?.textContent).toContain('.dsh-ccgui-changes-row')
     expect(tag?.textContent).toContain('.dsh-wt-dialog')
     expect(tag?.textContent).toContain('.dsh-wtg-header')
+    expect(tag?.textContent).toContain('.dsh-cli-tasks-row')
     dispose?.()
     expect(document.head.querySelector('style[data-plugin="dsh-ccgui"]')).toBeNull()
   })
@@ -229,6 +232,20 @@ describe('apply', () => {
   it('hands the session mark the list of sessions it draws from', () => {
     const h = harness()
     expect(registered(h, 'dsh-ccgui.session-status-mark').options.inject('s1')).toEqual({ list: h.list })
+  })
+
+  it('hands the task bar the session and its background routes, and the badge the shared counts', () => {
+    const h = harness()
+    const bar = registered(h, 'dsh-ccgui.background-tasks').options.inject('s1') as Record<string, unknown>
+    expect(Object.keys(bar).sort()).toEqual(['background', 'counts', 'directory', 'facts', 'sessionId'])
+    expect(bar.sessionId).toBe('s1')
+    expect(registered(h, 'dsh-ccgui.background-tasks').options.inject('s1')).toMatchObject({
+      background: bar.background,
+    })
+    const badge = registered(h, 'dsh-ccgui.background-badge').options.inject('s1') as { running: unknown }
+    expect(registered(h, 'dsh-ccgui.background-badge').options.inject('s2')).toEqual({ running: badge.running })
+    // The bar and the badge follow the same counts.
+    expect(bar.counts).toBe(badge.running)
   })
 })
 
