@@ -14,9 +14,11 @@ import {
   PICKER_LEVEL_CLASS,
   PICKER_RISK_CLASS,
   PICKER_TRIGGER_CLASS,
+  PICKER_UPDATE_DOT_CLASS,
 } from './picker-styles.ts'
 
 const HINT = '选择模型和思考深度'
+const updateLabel = (version: string): string => `插件有新版本 ${version}`
 const MARK_SIZE = 14
 /** As large as the bolt Codex Subscription draws, so the two read as one. */
 const BOLT_SIZE = 14
@@ -36,6 +38,8 @@ export interface PickerTriggerProps {
   readonly riskyMode: string | undefined
   /** The CLI reports modes, which the harness's access control then steps aside for. */
   readonly hasModes: boolean
+  /** A newer version of the plugin the button flags with a dot. */
+  readonly updateVersion?: string | undefined
   readonly open: boolean
   readonly disabled: boolean
   readonly onToggle: () => void
@@ -47,8 +51,12 @@ export interface PickerTriggerProps {
  * @returns the button.
  */
 export function PickerTrigger(props: PickerTriggerProps): ReactElement {
-  const { provider, name, level, fastOn, riskyMode } = props
-  const parts = [name, level, fastOn ? '快速模式' : undefined, riskyMode].filter((part) => part !== undefined)
+  const { provider, name, level, fastOn, riskyMode, updateVersion } = props
+  const update = updateVersion === undefined ? undefined : updateLabel(updateVersion)
+  const parts = [name, level, fastOn ? '快速模式' : undefined, riskyMode, update].filter((part) => part !== undefined)
+  const notes = [riskyMode === undefined ? undefined : `当前 CLI 模式：${riskyMode}`, update].filter(
+    (note) => note !== undefined,
+  )
   return (
     <button
       ref={props.buttonRef}
@@ -59,7 +67,7 @@ export function PickerTrigger(props: PickerTriggerProps): ReactElement {
       aria-controls={props.controls}
       aria-expanded={props.open}
       aria-label={`${HINT}，当前 ${parts.join('，')}`}
-      title={riskyMode === undefined ? HINT : `${HINT}（当前 CLI 模式：${riskyMode}）`}
+      title={notes.length === 0 ? HINT : `${HINT}（${notes.join('；')}）`}
       data-cli-modes={props.hasModes ? '' : undefined}
       disabled={props.disabled}
       onClick={props.onToggle}
@@ -80,6 +88,7 @@ export function PickerTrigger(props: PickerTriggerProps): ReactElement {
       )}
       {riskyMode === undefined ? null : <span className={PICKER_RISK_CLASS} />}
       <ChevronIcon direction="down" size={14} className={PICKER_CHEVRON_CLASS} />
+      {update === undefined ? null : <span className={PICKER_UPDATE_DOT_CLASS} />}
     </button>
   )
 }

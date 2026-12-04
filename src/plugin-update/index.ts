@@ -6,6 +6,7 @@
 
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { withUpdateNotice } from './notice.ts'
 import { registerPluginUpdateRoute } from './route.ts'
 import type { UpdateConnection, UpdateWebServer } from './route.ts'
 import { runCommand } from './run.ts'
@@ -39,12 +40,14 @@ export function servePluginUpdate(
   connection: UpdateConnection,
   { env, pluginManager, warn }: PluginUpdateHost,
 ): () => void {
-  const updater = createPluginUpdater({
-    pluginDir: PLUGIN_DIR,
-    run: runCommand,
-    env,
-    pluginManager,
-    platform: process.platform,
-  })
+  const updater = withUpdateNotice(
+    createPluginUpdater({
+      pluginDir: PLUGIN_DIR,
+      run: runCommand,
+      env,
+      pluginManager,
+      platform: process.platform,
+    }),
+  )
   return registerPluginUpdateRoute(server, connection, updater, warn)
 }

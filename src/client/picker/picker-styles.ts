@@ -15,6 +15,7 @@ export const PICKER_LEVEL_CLASS = `${P}-level`
 export const PICKER_BOLT_CLASS = `${P}-bolt`
 export const PICKER_RISK_CLASS = `${P}-risk`
 export const PICKER_CHEVRON_CLASS = `${P}-chevron`
+export const PICKER_UPDATE_DOT_CLASS = `${P}-update-dot`
 export const PICKER_POPOVER_CLASS = `${P}-popover`
 export const PICKER_TABS_CLASS = `${P}-tabs`
 export const PICKER_TAB_CLASS = `${P}-tab`
@@ -81,6 +82,8 @@ export const PICKER_STYLES = `
 .${PICKER_BOLT_CLASS}[data-hosted-bolt] { display: none; }
 .${PICKER_TRIGGER_CLASS}:has([data-plugin-label] svg) .${PICKER_BOLT_CLASS}[data-hosted-bolt] { display: inline-flex; }
 .${PICKER_RISK_CLASS} { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--dsw-alias-state-warn-primary); }
+.${PICKER_TRIGGER_CLASS}:has(.${PICKER_UPDATE_DOT_CLASS}) { position: relative; }
+.${PICKER_UPDATE_DOT_CLASS} { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: ${ACCENT}; box-shadow: 0 0 0 1.5px var(--dsw-alias-bg-layer-1); pointer-events: none; }
 .${PICKER_CHEVRON_CLASS} { flex: none; color: var(--dsw-alias-label-caption); transition: transform 0.15s; }
 .${PICKER_TRIGGER_CLASS}[aria-expanded='true'] .${PICKER_CHEVRON_CLASS} { transform: rotate(180deg); }
 

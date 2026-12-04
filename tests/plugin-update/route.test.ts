@@ -6,7 +6,8 @@ import { PLUGIN_UPDATE_ROUTE } from '../../src/constants.ts'
 import { runCommand } from '../../src/plugin-update/run.ts'
 import { pluginUpdateHandler, registerPluginUpdateRoute } from '../../src/plugin-update/route.ts'
 import { PluginUpdateError } from '../../src/plugin-update/updater.ts'
-import type { PluginUpdateStatus, PluginUpdater } from '../../src/plugin-update/updater.ts'
+import type { PluginUpdateStatus } from '../../src/plugin-update/updater.ts'
+import type { NoticeUpdater } from '../../src/plugin-update/notice.ts'
 
 const STATUS: PluginUpdateStatus = {
   kind: 'link',
@@ -42,17 +43,18 @@ function request(path: string, body: string, method = 'POST'): IncomingMessage {
   return Object.assign(Readable.from([Buffer.from(body)]), { url: path, method, headers: {} }) as IncomingMessage
 }
 
-function fakeUpdater(overrides: Partial<PluginUpdater> = {}): PluginUpdater {
+function fakeUpdater(overrides: Partial<NoticeUpdater> = {}): NoticeUpdater {
   return {
     kind: vi.fn(async () => 'link' as const),
     status: vi.fn(async () => STATUS),
     update: vi.fn(async () => STATUS),
+    notice: vi.fn(async () => null),
     ...overrides,
   }
 }
 
 async function call(
-  updater: PluginUpdater,
+  updater: NoticeUpdater,
   path: string,
   body = '{}',
   options: { method?: string; rejection?: 401 | 403; warn?: (message: string) => void } = {},
@@ -81,6 +83,13 @@ describe('pluginUpdateHandler', () => {
   it('says how the plugin was installed', async () => {
     const res = await call(fakeUpdater({ kind: vi.fn(async () => 'git' as const) }), `${PLUGIN_UPDATE_ROUTE}/kind`)
     expect(res.json()).toEqual({ success: true, data: { kind: 'git' } })
+  })
+
+  it('reads the notice, which is null for an install that is not from a Git URL', async () => {
+    const res = await call(fakeUpdater(), `${PLUGIN_UPDATE_ROUTE}/notice`)
+    expect(res.json()).toEqual({ success: true, data: null })
+    const git = await call(fakeUpdater({ notice: vi.fn(async () => STATUS) }), `${PLUGIN_UPDATE_ROUTE}/notice`)
+    expect(git.json()).toEqual({ success: true, data: STATUS })
   })
 
   it('runs the update', async () => {

@@ -9,6 +9,7 @@
 import type { CliPrefs } from '../cli-prefs.ts'
 import type { LastSelections } from '../last-selections.ts'
 import type { ModeApi } from '../mode-api.ts'
+import type { UpdateNotice } from '../update-notice.ts'
 import { CliPicker } from './picker.tsx'
 import type { PickerInjected } from './picker.tsx'
 import { registerPickerShortcut } from './picker-shortcut.ts'
@@ -51,6 +52,8 @@ export interface PickerFace {
   readonly modes: (sessionId: string) => ModeApi
   readonly prefs: CliPrefs
   readonly lastSelections: LastSelections
+  /** The plugin's own update notice, shown in the popover and as a dot on the button. */
+  readonly updateNotice?: UpdateNotice | undefined
 }
 
 /** The composer's right-hand seat, where the harness's own model control sits. */
@@ -100,6 +103,7 @@ export function registerPicker(ctx: PickerContext, deps: PickerFace): void {
           modes: deps.modes(sessionId),
           team: teamFor(sessionId),
           slots: ctx.slots,
+          ...(deps.updateNotice === undefined ? {} : { updateNotice: deps.updateNotice }),
         }),
       },
       CliPicker,

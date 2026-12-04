@@ -42,6 +42,7 @@ function fakeApi(overrides: Partial<PluginUpdateApi> = {}): PluginUpdateApi {
     kind: vi.fn(async () => 'link' as const),
     status: vi.fn(async () => UP_TO_DATE),
     update: vi.fn(async () => UP_TO_DATE),
+    notice: vi.fn(async () => null),
     ...overrides,
   }
 }
@@ -164,17 +165,20 @@ describe('PluginUpdateSection', () => {
 })
 
 describe('createPluginUpdateApi', () => {
-  it('posts to the status and update routes', async () => {
+  it('posts to the status, update, kind and notice routes', async () => {
     const fetchFn = vi.fn<Fetch>(async () => Response.json({ success: true, data: UP_TO_DATE }))
     const api = createPluginUpdateApi(fetchFn)
     expect(await api.status(false)).toEqual(UP_TO_DATE)
     await api.update()
     fetchFn.mockResolvedValueOnce(Response.json({ success: true, data: { kind: 'git' } }))
     expect(await api.kind()).toBe('git')
+    fetchFn.mockResolvedValueOnce(Response.json({ success: true, data: null }))
+    expect(await api.notice()).toBeNull()
     expect(fetchFn.mock.calls.map(([url, init]) => [url, init.body])).toEqual([
       ['/dsh-ccgui/plugin-update/status', '{"fetch":false}'],
       ['/dsh-ccgui/plugin-update/update', '{}'],
       ['/dsh-ccgui/plugin-update/kind', '{}'],
+      ['/dsh-ccgui/plugin-update/notice', '{}'],
     ])
   })
 })

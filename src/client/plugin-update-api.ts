@@ -53,6 +53,8 @@ export interface PluginUpdateApi {
   /** `fetch: false` compares with what was fetched before, without the network. */
   status(fetch: boolean): Promise<PluginUpdateStatus>
   update(): Promise<PluginUpdateStatus>
+  /** A Git URL install's status, checked at most once an hour on the Node side; null for other installs. */
+  notice(): Promise<PluginUpdateStatus | null>
 }
 
 /**
@@ -72,5 +74,6 @@ export function createPluginUpdateApi(fetchFn: Fetch): PluginUpdateApi {
       ).kind,
     status: (fetch) => postJson(fetchFn, `${PLUGIN_UPDATE_ROUTE}/${PLUGIN_UPDATE_OPERATIONS.status}`, { fetch }),
     update: () => postJson(fetchFn, `${PLUGIN_UPDATE_ROUTE}/${PLUGIN_UPDATE_OPERATIONS.update}`, {}),
+    notice: () => postJson(fetchFn, `${PLUGIN_UPDATE_ROUTE}/${PLUGIN_UPDATE_OPERATIONS.notice}`, {}),
   }
 }

@@ -23,6 +23,9 @@ import { createCliSwitchApi } from './cli-switch-api.ts'
 import { createCliSwitches } from './cli-switches.ts'
 import { createCommitSettingsApi } from './commit-settings-api.ts'
 import { createPluginUpdateApi } from './plugin-update-api.ts'
+import { createUpdateNotice } from './update-notice.ts'
+import type { UpdateNotice, UpdateNoticeStorage } from './update-notice.ts'
+import { UPDATE_STRIP_STYLES } from './picker/update-strip.tsx'
 import { contextApiFor } from './context-api.ts'
 import { CliContextMeter } from './context-meter.tsx'
 import { CONTEXT_METER_STYLES } from './context-meter-styles.ts'
@@ -125,7 +128,8 @@ const BROWSER_STORAGE: ScriptStorage &
   CliPrefsStorage &
   ExpansionStorage &
   LastSelectionsStorage &
-  UsageStorage = {
+  UsageStorage &
+  UpdateNoticeStorage = {
   getItem: (key) => window.localStorage.getItem(key),
   setItem: (key, value) => {
     window.localStorage.setItem(key, value)
@@ -135,7 +139,7 @@ const BROWSER_STORAGE: ScriptStorage &
 function installStyles(): () => void {
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-ccgui'
-  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}${TOKEN_METER_STYLES}${USAGE_STYLES}${BACKGROUND_STYLES}`
+  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}${TOKEN_METER_STYLES}${USAGE_STYLES}${BACKGROUND_STYLES}${UPDATE_STRIP_STYLES}`
   document.head.append(tag)
   return () => {
     tag.remove()
@@ -206,8 +210,9 @@ export const inject = ['slots', 'modelDirectories', 'sessions']
  * Put the model picker in the composer and the CLI's mark on each session row.
  * @param ctx - the plugin's client context.
  * @param cliPrefs - the remembered provider order, which the picker's tabs follow.
+ * @param updateNotice - the plugin's own update notice, which the picker shows.
  */
-function registerComposerSlots(ctx: ClientContext, cliPrefs: CliPrefs): void {
+function registerComposerSlots(ctx: ClientContext, cliPrefs: CliPrefs, updateNotice: UpdateNotice): void {
   registerPicker(ctx, {
     face: (sessionId) => directoryFace(ctx, sessionId),
     available: (sessionId) => ctx.sessions.subagentAddress(sessionId) === undefined,
@@ -215,6 +220,7 @@ function registerComposerSlots(ctx: ClientContext, cliPrefs: CliPrefs): void {
     modes: (sessionId) => modeApiFor((input, init) => window.fetch(input, init), sessionId),
     prefs: cliPrefs,
     lastSelections: createLastSelections(BROWSER_STORAGE),
+    updateNotice,
   })
   ctx.slots.inject(SESSION_ROW_SLOT, () =>
     ctx.slots.register(
@@ -271,7 +277,11 @@ function registerSessionMarks(ctx: ClientContext): void {
 export function apply(ctx: ClientContext): void {
   ctx.effect(installStyles, 'ccgui: styles')
   const cliPrefs = createCliPrefs(BROWSER_STORAGE)
-  registerComposerSlots(ctx, cliPrefs)
+  // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
+  const pluginUpdate = createPluginUpdateApi((input, init) => window.fetch(input, init))
+  const updateNotice = createUpdateNotice(pluginUpdate, BROWSER_STORAGE)
+  ctx.effect(() => updateNotice.start(), 'ccgui: update notice')
+  registerComposerSlots(ctx, cliPrefs, updateNotice)
   registerContextMeter(ctx)
   // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
   registerBackground(
@@ -296,7 +306,7 @@ export function apply(ctx: ClientContext): void {
     commitSettings: createCommitSettingsApi((input, init) => window.fetch(input, init)),
     usage,
     backgroundSettings: createBackgroundSettingsApi((input, init) => window.fetch(input, init)),
-    pluginUpdate: createPluginUpdateApi((input, init) => window.fetch(input, init)),
+    pluginUpdate,
   })
   registerSwitchableFeatures(ctx, settings)
   registerAddToChat(ctx)

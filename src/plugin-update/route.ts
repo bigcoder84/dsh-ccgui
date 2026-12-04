@@ -1,6 +1,7 @@
 /**
- * The settings page's 插件更新 routes, under `/dsh-ccgui/plugin-update`: `status` reads where the
- * plugin's checkout stands against its upstream, `update` fast-forwards and builds it. Like the
+ * The plugin update routes, under `/dsh-ccgui/plugin-update`: `status` reads where the plugin's
+ * checkout stands against its upstream, `update` fast-forwards and builds it, and `notice` answers
+ * the model picker with a check at most an hour old. Like the
  * other routes, every request first asks `connection` for a rejection.
  * @module dsh-ccgui/plugin-update/route
  */
@@ -8,8 +9,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { PLUGIN_UPDATE_OPERATIONS, PLUGIN_UPDATE_ROUTE } from '../constants.ts'
 import { BodyTooLarge, isObject, messageOf, readJson, sendJson } from '../route-json.ts'
+import type { NoticeUpdater } from './notice.ts'
 import { PluginUpdateError } from './updater.ts'
-import type { PluginUpdater } from './updater.ts'
 
 const MAX_BODY_BYTES = 4 * 1024
 
@@ -36,7 +37,7 @@ function statusOf(error: unknown): number {
   return 500
 }
 
-async function answer(updater: PluginUpdater, req: IncomingMessage): Promise<unknown> {
+async function answer(updater: NoticeUpdater, req: IncomingMessage): Promise<unknown> {
   const segment =
     (req.url ?? '')
       .split('?')[0]
@@ -50,6 +51,7 @@ async function answer(updater: PluginUpdater, req: IncomingMessage): Promise<unk
     return updater.status({ fetch: body.fetch !== false })
   }
   if (segment === PLUGIN_UPDATE_OPERATIONS.kind) return { kind: await updater.kind() }
+  if (segment === PLUGIN_UPDATE_OPERATIONS.notice) return updater.notice()
   if (segment === PLUGIN_UPDATE_OPERATIONS.update) return updater.update()
   throw new UpdateRequestError('不支持的操作')
 }
@@ -62,7 +64,7 @@ async function answer(updater: PluginUpdater, req: IncomingMessage): Promise<unk
  * @returns the request handler.
  */
 export function pluginUpdateHandler(
-  updater: PluginUpdater,
+  updater: NoticeUpdater,
   connection: UpdateConnection,
   warn: (message: string) => void,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
@@ -100,7 +102,7 @@ export function pluginUpdateHandler(
 export function registerPluginUpdateRoute(
   server: UpdateWebServer,
   connection: UpdateConnection,
-  updater: PluginUpdater,
+  updater: NoticeUpdater,
   warn: (message: string) => void,
 ): () => void {
   return server.register({

@@ -23,6 +23,8 @@ import type { SessionFacts } from '../session-facts.ts'
 import { useRemoved, useRunning, useStarted } from '../session-facts.ts'
 import { useStore } from '../store.ts'
 import type { Store } from '../store.ts'
+import { hasUpdateDot } from '../update-notice.ts'
+import type { UpdateNotice, UpdateNoticeView } from '../update-notice.ts'
 import { EffortPanel } from './effort-panel.tsx'
 import { awaitHandBack } from './hosted-return.ts'
 import { HostedOptions, OPTIONS_SLOT, useHostedLabel, useSlotEntries } from './hosted-slots.tsx'
@@ -35,6 +37,7 @@ import { mountPicker } from './picker-shortcut.ts'
 import { PICKER_CLASS, PICKER_POPOVER_CLASS } from './picker-styles.ts'
 import { PickerTrigger } from './picker-trigger.tsx'
 import { ProviderTabs } from './provider-tabs.tsx'
+import { UpdateStrip } from './update-strip.tsx'
 import { useCliSettings } from './use-cli-settings.ts'
 import { usePickerActions } from './use-picker-actions.ts'
 import type { SelectModel, TeamApi } from './use-picker-actions.ts'
@@ -64,10 +67,20 @@ export interface PickerInjected {
   sessionId?: string
   /** The harness's slot registry, to show what other plugins add to its model menu. */
   slots?: HostSlots
+  /** The plugin's own update notice; absent where the plugin cannot update itself. */
+  updateNotice?: UpdateNotice
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const noProjection = (): undefined => undefined
+const NO_UPDATE_VIEW: UpdateNoticeView = { phase: 'hidden' }
+const NO_UPDATE: Store<UpdateNoticeView> = { subscribe: () => () => undefined, getSnapshot: () => NO_UPDATE_VIEW }
+
+/** The newer version the button flags with its dot, if any. */
+function useUpdateDot(notice: UpdateNotice | undefined): string | undefined {
+  const view = useStore(notice ?? NO_UPDATE)
+  return hasUpdateDot(view) && 'latest' in view ? view.latest : undefined
+}
 
 /** The harness's teamwork for this session, if the harness runs it. */
 function useTeam(useProjection: (key: string) => unknown = noProjection) {
@@ -276,6 +289,7 @@ function Popover(props: {
       <Effort picker={picker} />
       <Hosted picker={picker} sessionId={injected.sessionId} menuId={props.menuId} dismiss={props.dismiss} />
       <Footer picker={picker} props={injected} />
+      {injected.updateNotice === undefined ? null : <UpdateStrip notice={injected.updateNotice} />}
     </div>
   )
 }
@@ -337,6 +351,12 @@ function useOpen(buttonRef: RefObject<HTMLButtonElement>, popoverRef: RefObject<
   return { open, setOpen, dismiss }
 }
 
+/** Opening loads the catalog again and reads the hourly update check, which the settings tab may have refreshed. */
+function reopen({ load, updateNotice }: PickerInjected): void {
+  load()
+  void updateNotice?.check()
+}
+
 /** The model the button names, drawn through another plugin's label where one draws it. */
 function triggerName({ models, labelFor }: PickerState): { name: string; label?: ReactNode } {
   const current = models.current
@@ -376,10 +396,11 @@ export function CliPicker(props: PickerInjected): ReactElement {
         fastOn={speed !== undefined && (settings.reply?.speedPending ?? speed.current) === FAST_MODE_ON}
         riskyMode={shownMode !== undefined && isRiskyMode(shownMode) ? shownMode.name : undefined}
         hasModes={picker.cli !== undefined && modes !== undefined && modes.options.length > 0}
+        updateVersion={useUpdateDot(props.updateNotice)}
         open={open}
         disabled={picker.locked}
         onToggle={() => {
-          if (!open) props.load()
+          if (!open) reopen(props)
           setOpen(!open)
         }}
       />
