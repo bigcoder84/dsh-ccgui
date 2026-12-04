@@ -49,6 +49,7 @@ async function answer(updater: PluginUpdater, req: IncomingMessage): Promise<unk
     if (body.fetch !== undefined && typeof body.fetch !== 'boolean') throw new UpdateRequestError('fetch 必须是布尔值')
     return updater.status({ fetch: body.fetch !== false })
   }
+  if (segment === PLUGIN_UPDATE_OPERATIONS.kind) return { kind: await updater.kind() }
   if (segment === PLUGIN_UPDATE_OPERATIONS.update) return updater.update()
   throw new UpdateRequestError('不支持的操作')
 }

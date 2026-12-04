@@ -17,6 +17,7 @@ const OLD = 'a'.repeat(40)
 const NEW = 'b'.repeat(40)
 
 const UP_TO_DATE: PluginUpdateStatus = {
+  kind: 'link',
   state: 'up-to-date',
   dir: '/work/dsh-ccgui',
   branch: 'main',
@@ -37,7 +38,12 @@ const AVAILABLE: PluginUpdateStatus = {
 }
 
 function fakeApi(overrides: Partial<PluginUpdateApi> = {}): PluginUpdateApi {
-  return { status: vi.fn(async () => UP_TO_DATE), update: vi.fn(async () => UP_TO_DATE), ...overrides }
+  return {
+    kind: vi.fn(async () => 'link' as const),
+    status: vi.fn(async () => UP_TO_DATE),
+    update: vi.fn(async () => UP_TO_DATE),
+    ...overrides,
+  }
 }
 
 afterEach(() => {
@@ -163,9 +169,12 @@ describe('createPluginUpdateApi', () => {
     const api = createPluginUpdateApi(fetchFn)
     expect(await api.status(false)).toEqual(UP_TO_DATE)
     await api.update()
+    fetchFn.mockResolvedValueOnce(Response.json({ success: true, data: { kind: 'git' } }))
+    expect(await api.kind()).toBe('git')
     expect(fetchFn.mock.calls.map(([url, init]) => [url, init.body])).toEqual([
       ['/dsh-ccgui/plugin-update/status', '{"fetch":false}'],
       ['/dsh-ccgui/plugin-update/update', '{}'],
+      ['/dsh-ccgui/plugin-update/kind', '{}'],
     ])
   })
 })
@@ -184,7 +193,86 @@ describe('SettingsPage', () => {
         pluginUpdate={fakeApi()}
       />,
     )
-    await userEvent.click(screen.getByRole('tab', { name: '插件更新' }))
+    await userEvent.click(await screen.findByRole('tab', { name: '插件更新' }))
     expect(await screen.findByText('已是最新')).toBeDefined()
+  })
+})
+
+describe('a plugin installed from a Git URL', () => {
+  const GIT: PluginUpdateStatus = {
+    ...UP_TO_DATE,
+    kind: 'git',
+    state: 'available',
+    dir: 'https://github.com/o/dsh-ccgui.git',
+    branch: undefined,
+    upstream: undefined,
+    running: { version: '1.0.6', commit: null },
+    installed: { version: '1.0.6', commit: null },
+    latest: { version: '1.0.7', commit: NEW, behind: 0, ahead: 0 },
+  }
+
+  it('offers the higher version and says how it came in', async () => {
+    const updated: PluginUpdateStatus = {
+      ...GIT,
+      state: 'up-to-date',
+      installed: { version: '1.0.7', commit: NEW },
+      reloadPending: true,
+      updated: {
+        from: GIT.installed,
+        to: { version: '1.0.7', commit: NEW },
+        reinstalled: true,
+        application: 'restart-required',
+      },
+    }
+    const api = fakeApi({ status: vi.fn(async () => GIT), update: vi.fn(async () => updated) })
+    render(<PluginUpdateSection api={api} />)
+    expect(await screen.findByText('有新版本 1.0.7')).toBeDefined()
+    expect(screen.getByText('安装来源')).toBeDefined()
+    expect(screen.getByText(/^插件从 Git 链接安装/)).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: '更新' }))
+    expect(await screen.findByText('已更新到 1.0.7 (bbbbbbb)。重启 DSH 后生效。')).toBeDefined()
+  })
+
+  it('cannot judge a remote without a version', async () => {
+    const blocked: PluginUpdateStatus = { ...GIT, state: 'blocked', blocked: 'no-version' }
+    render(<PluginUpdateSection api={fakeApi({ status: vi.fn(async () => blocked) })} />)
+    expect(await screen.findByText(/^远端的 package.json 没有可比较的版本号/)).toBeDefined()
+  })
+})
+
+describe('the 插件更新 tab', () => {
+  const storage = { getItem: () => null, setItem: () => undefined }
+  const page = (api: PluginUpdateApi) =>
+    render(
+      <SettingsPage
+        settings={createFeatureSettings(storage)}
+        cliPrefs={createCliPrefs(storage)}
+        cliSwitches={createCliSwitches(
+          { read: () => new Promise(() => undefined), set: vi.fn(), adopt: vi.fn() },
+          () => [],
+        )}
+        pluginUpdate={api}
+      />,
+    )
+
+  it('shows for a Git URL install', async () => {
+    page(fakeApi({ kind: vi.fn(async () => 'git' as const) }))
+    expect(await screen.findByRole('tab', { name: '插件更新' })).toBeDefined()
+  })
+
+  it('stays out for an npm install, an unknown one, and when the question fails', async () => {
+    for (const kind of [
+      vi.fn(async () => 'npm' as const),
+      vi.fn(async () => 'unknown' as const),
+      vi.fn(() => Promise.reject(new Error('offline'))),
+    ]) {
+      page(fakeApi({ kind }))
+      await waitFor(() => {
+        expect(kind).toHaveBeenCalled()
+      })
+      await Promise.resolve()
+      expect(screen.queryByRole('tab', { name: '插件更新' })).toBeNull()
+      cleanup()
+    }
   })
 })

@@ -9,6 +9,7 @@ import { PluginUpdateError } from '../../src/plugin-update/updater.ts'
 import type { PluginUpdateStatus, PluginUpdater } from '../../src/plugin-update/updater.ts'
 
 const STATUS: PluginUpdateStatus = {
+  kind: 'link',
   state: 'up-to-date',
   dir: '/plugin',
   running: { version: '1.0.0', commit: 'a'.repeat(40) },
@@ -42,7 +43,12 @@ function request(path: string, body: string, method = 'POST'): IncomingMessage {
 }
 
 function fakeUpdater(overrides: Partial<PluginUpdater> = {}): PluginUpdater {
-  return { status: vi.fn(async () => STATUS), update: vi.fn(async () => STATUS), ...overrides }
+  return {
+    kind: vi.fn(async () => 'link' as const),
+    status: vi.fn(async () => STATUS),
+    update: vi.fn(async () => STATUS),
+    ...overrides,
+  }
 }
 
 async function call(
@@ -70,6 +76,11 @@ describe('pluginUpdateHandler', () => {
     await call(updater, `${PLUGIN_UPDATE_ROUTE}/status`, '{"fetch":false}')
     expect(updater.status).toHaveBeenNthCalledWith(1, { fetch: true })
     expect(updater.status).toHaveBeenNthCalledWith(2, { fetch: false })
+  })
+
+  it('says how the plugin was installed', async () => {
+    const res = await call(fakeUpdater({ kind: vi.fn(async () => 'git' as const) }), `${PLUGIN_UPDATE_ROUTE}/kind`)
+    expect(res.json()).toEqual({ success: true, data: { kind: 'git' } })
   })
 
   it('runs the update', async () => {

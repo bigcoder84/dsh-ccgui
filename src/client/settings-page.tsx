@@ -22,7 +22,7 @@ import type { FeatureSettings } from './feature-settings.ts'
 import { FeaturesSection } from './features-section.tsx'
 import { MORE_SECTION_STYLES, MoreSection } from './more-section.tsx'
 import type { PluginUpdateApi } from './plugin-update-api.ts'
-import { PLUGIN_UPDATE_STYLES, PluginUpdateSection } from './plugin-update-section.tsx'
+import { PLUGIN_UPDATE_STYLES, PluginUpdateSection, usePluginUpdatable } from './plugin-update-section.tsx'
 import { RELEASE_NOTES_STYLES, ReleaseNotesSection } from './release-notes-section.tsx'
 import { SETTINGS_ABOUT_STYLES, SettingsAbout } from './settings-about.tsx'
 import { SETTINGS_TABS_STYLES, SettingsTabs } from './settings-tabs.tsx'
@@ -77,7 +77,8 @@ function optionalTab<T>(
  * @param props.commitSettings - the AI commit message settings; absent hides their tab.
  * @param props.usage - the quota rings' state, which holds their settings; absent hides their tab.
  * @param props.backgroundSettings - the background settings; absent leaves their switch out.
- * @param props.pluginUpdate - checks and runs the plugin's update from git; absent hides its tab.
+ * @param props.pluginUpdate - checks and runs the plugin's update from git; its tab shows only for a
+ *   plugin installed from a local clone or a Git URL.
  * @returns the settings page.
  */
 export function SettingsPage({
@@ -97,6 +98,7 @@ export function SettingsPage({
   readonly backgroundSettings?: BackgroundSettingsApi | undefined
   readonly pluginUpdate?: PluginUpdateApi | undefined
 }): ReactElement {
+  const updatable = usePluginUpdatable(pluginUpdate)
   const tabs: readonly SettingsTab[] = [
     { id: 'cli', label: CLI_TAB_LABEL, render: () => <CliPrefsSection prefs={cliPrefs} switches={cliSwitches} /> },
     ...optionalTab(commitSettings, 'commit', COMMIT_TAB_LABEL, (api) => <CommitSettingsSection api={api} />),
@@ -106,7 +108,9 @@ export function SettingsPage({
       label: FEATURES_TAB_LABEL,
       render: () => <FeaturesSection settings={settings} background={backgroundSettings} />,
     },
-    ...optionalTab(pluginUpdate, 'update', UPDATE_TAB_LABEL, (api) => <PluginUpdateSection api={api} />),
+    ...optionalTab(updatable ? pluginUpdate : undefined, 'update', UPDATE_TAB_LABEL, (api) => (
+      <PluginUpdateSection api={api} />
+    )),
     { id: 'more', label: MORE_TAB_LABEL, render: () => <MoreSection /> },
     { id: 'notes', label: NOTES_TAB_LABEL, render: () => <ReleaseNotesSection /> },
   ]

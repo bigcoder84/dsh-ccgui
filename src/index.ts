@@ -58,6 +58,7 @@ import { openStdioTransport } from './stdio-transport.ts'
 import { startOnWindows } from './windows-command.ts'
 import { LoginPath, diskDirs, runShell } from './login-path.ts'
 import { servePluginUpdate } from './plugin-update/index.ts'
+import type { PluginManager } from './plugin-update/index.ts'
 import { registerUsageRoutes } from './usage/index.ts'
 import type { UsageConnection } from './usage/index.ts'
 import type { AcpTransport, TransportHandlers } from './transport.ts'
@@ -75,6 +76,8 @@ declare module '@deepseek-ai/cordis' {
      * call this plugin makes so the package does not have to depend on it.
      */
     attachments?: { readImage(ref: ImageRef, signal?: AbortSignal): Promise<{ data: Uint8Array }> }
+    /** DSH's plugin manager, narrowed to what the plugin's own update calls. */
+    pluginManager?: PluginManager
     /** The harness's web server and its trust checks, narrowed to what the routes use. */
     webServer: GitWebServer
     connection: GitConnection & UsageConnection
@@ -255,12 +258,11 @@ export default class CliBridge extends Service {
       }, 'ccgui: usage routes')
       child.effect(
         () =>
-          servePluginUpdate(
-            child.webServer,
-            child.connection,
-            () => this.loginPath.apply({}),
-            (m) => child.logger.warn(m),
-          ),
+          servePluginUpdate(child.webServer, child.connection, {
+            env: () => this.loginPath.apply({}),
+            pluginManager: () => child.get('pluginManager'),
+            warn: (m) => child.logger.warn(m),
+          }),
         'ccgui: plugin update route',
       )
     })

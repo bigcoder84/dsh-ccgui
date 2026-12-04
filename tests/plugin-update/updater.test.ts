@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { runCommand } from '../../src/plugin-update/run.ts'
+import { QUIET_GIT, commitFile, git, manifest } from './git-fixture.ts'
 import type { Run, RunResult } from '../../src/plugin-update/run.ts'
 import { PluginUpdateError, createPluginUpdater } from '../../src/plugin-update/updater.ts'
 import type { PluginUpdaterDeps } from '../../src/plugin-update/updater.ts'
@@ -11,33 +11,6 @@ import type { PluginUpdaterDeps } from '../../src/plugin-update/updater.ts'
 let root = ''
 let plugin = ''
 let upstream = ''
-
-/**
- * PATH without git wrappers such as git-ai, which can add a good part of a second to every call;
- * these tests make dozens of them.
- */
-const PLAIN_PATH = (process.env.PATH ?? '')
-  .split(delimiter)
-  .filter((dir) => !dir.includes('.git-ai'))
-  .join(delimiter)
-/**
- * A trace2 event target (git-ai sets one globally) lets a daemon write notes into these repositories
- * in the background, racing the copies and pushes below; switched off for every git call here.
- */
-const QUIET_GIT = { PATH: PLAIN_PATH, GIT_TRACE2_EVENT: '0' }
-const GIT_ENV = { ...process.env, ...QUIET_GIT, GIT_TERMINAL_PROMPT: '0' }
-
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync('git', args, { cwd, encoding: 'utf8', env: GIT_ENV }).trim()
-
-function commitFile(cwd: string, file: string, content: string, message: string): string {
-  writeFileSync(join(cwd, file), content)
-  git(cwd, 'add', file)
-  git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', message)
-  return git(cwd, 'rev-parse', 'HEAD')
-}
-
-const manifest = (version: string): string => JSON.stringify({ name: 'dsh-ccgui', version })
 
 /** Publish a commit upstream, as a teammate pushing to the remote would. */
 function publish(file: string, content: string, message: string): string {
@@ -112,6 +85,7 @@ describe('createPluginUpdater status', () => {
   it('reports a checkout level with its upstream as up to date', async () => {
     const status = await createPluginUpdater(harness().deps).status({ fetch: true })
     expect(status).toMatchObject({
+      kind: 'link',
       state: 'up-to-date',
       dir: plugin,
       branch: 'main',
@@ -147,7 +121,7 @@ describe('createPluginUpdater status', () => {
     const nested = join(plugin, 'node_modules', 'dsh-ccgui')
     mkdirSync(nested, { recursive: true })
     const status = await createPluginUpdater({ ...harness().deps, pluginDir: nested }).status({ fetch: true })
-    expect(status).toMatchObject({ state: 'unsupported', latest: null, running: { commit: null } })
+    expect(status).toMatchObject({ kind: 'unknown', state: 'unsupported', latest: null, running: { commit: null } })
   })
 
   it('refuses a checkout with uncommitted changes to tracked files', async () => {
@@ -241,7 +215,7 @@ describe('createPluginUpdater update', () => {
   })
 
   it('refuses when there is nothing to update, or the check failed', async () => {
-    await expect(createPluginUpdater(harness().deps).update()).rejects.toThrow('现在没有可以更新的提交')
+    await expect(createPluginUpdater(harness().deps).update()).rejects.toThrow('现在没有可以更新的版本')
     git(plugin, 'remote', 'set-url', 'origin', join(root, 'missing.git'))
     await expect(createPluginUpdater(harness().deps).update()).rejects.toThrow('拉取远端失败')
   })

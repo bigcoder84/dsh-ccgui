@@ -1,46 +1,31 @@
 /**
- * The plugin's own update from git, for the settings page's 插件更新 tab. It applies to a plugin
- * installed from a local clone (`link:<dir>` in the DSH profile), whose folder is the root of a
- * git checkout: fetch, fast-forward to the upstream branch, reinstall dependencies when the
- * manifest or lockfile changed, then build `lib/`, which is not committed. DSH reloads a plugin
- * whose files changed, so the new build usually takes over at once; a restart covers the rest.
- *
- * A copy installed from npm or a Git URL lives inside the profile's node_modules and is not a
- * checkout; DSH's own 插件 page updates those.
+ * The plugin's own update, for the settings page's 插件更新 tab. How the plugin was installed
+ * decides how it updates: a folder that is the root of a git checkout is a local clone
+ * (link-install.ts); otherwise DSH's plugin manager says where it came from, and a Git URL
+ * install updates through that manager (git-install.ts). An npm install is DSH's 插件 page's to
+ * update, and the tab is not shown for it.
  * @module dsh-ccgui/plugin-update/updater
  */
 
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { startOnWindows } from '../windows-command.ts'
-import { CheckoutGit, PluginUpdateError, isCheckoutRoot, readCheckout, reasonOf, versionOf } from './checkout.ts'
-import type { BlockedReason, CheckoutState, LatestRevision, PendingCommit, Revision } from './checkout.ts'
+import { CheckoutGit, PluginUpdateError, isCheckoutRoot, versionOf } from './checkout.ts'
+import type { Revision } from './checkout.ts'
+import { findBundle, installGit, readGitInstall } from './git-install.ts'
+import type { GitInstall, PluginManager } from './git-install.ts'
+import { applyLinkInstall, readLinkInstall } from './link-install.ts'
 import type { Run } from './run.ts'
+import { parseSource, shownSource } from './source.ts'
+import { messageOf } from './status.ts'
+import type { InstallKind, PluginUpdateStatus } from './status.ts'
 
 export { PluginUpdateError } from './checkout.ts'
-
-export interface PluginUpdateStatus {
-  readonly state: 'up-to-date' | 'available' | 'blocked' | 'error' | 'unsupported'
-  readonly blocked?: BlockedReason
-  /** Why a check failed (`error`). */
-  readonly message?: string
-  /** The plugin's folder. */
-  readonly dir: string
-  readonly branch?: string
-  readonly upstream?: string
-  /** The commit this plugin was loaded from, or null when it is not a checkout. */
-  readonly running: Revision
-  readonly installed: Revision
-  readonly latest: LatestRevision | null
-  readonly commits: readonly PendingCommit[]
-  /** The checkout is on another commit than the running plugin was loaded from. */
-  readonly reloadPending: boolean
-  readonly checkedAt: string
-  /** Only on the answer to an update. */
-  readonly updated?: { readonly from: Revision; readonly to: Revision; readonly reinstalled: boolean }
-}
+export type { PluginManager } from './git-install.ts'
+export type { PluginUpdateStatus } from './status.ts'
 
 export interface PluginUpdater {
+  /** How the plugin was installed; asks no remote. */
+  kind(): Promise<InstallKind>
   status(options: { readonly fetch: boolean }): Promise<PluginUpdateStatus>
   update(): Promise<PluginUpdateStatus>
 }
@@ -52,108 +37,163 @@ export interface PluginUpdaterDeps {
   /** The environment to run git and pnpm with: the login shell's PATH, so pnpm is found. */
   readonly env: () => Readonly<Record<string, string>>
   readonly platform: NodeJS.Platform
+  /** DSH's plugin manager, read per call: it is another plugin's service and may come and go. */
+  readonly pluginManager?: () => PluginManager | undefined
   readonly now?: () => number
 }
 
-/** One pnpm step after the fast-forward. */
-interface PnpmStep {
-  readonly args: readonly string[]
-  readonly label: string
-  readonly timeoutMs: number
+/** The running plugin: its package, and the commit when its folder is a checkout of its own. */
+interface Loaded extends Revision {
+  readonly name: string | null
+  readonly checkout: boolean
 }
 
-const INSTALL_STEP: PnpmStep = { args: ['install', '--frozen-lockfile'], label: '安装依赖', timeoutMs: 5 * 60_000 }
-const BUILD_STEP: PnpmStep = { args: ['run', 'build'], label: '构建', timeoutMs: 5 * 60_000 }
-const MERGE_TIMEOUT_MS = 60_000
-/** A change to either means the installed dependencies may no longer match. */
-const DEPENDENCY_FILES = ['package.json', 'pnpm-lock.yaml']
+/** How the plugin was installed, with what its update needs. */
+type Install =
+  | { readonly kind: 'link' }
+  | { readonly kind: 'git'; readonly install: GitInstall; readonly shown: string }
+  | { readonly kind: 'npm' | 'unknown' }
+
 const BUSY = '正在更新，请稍候'
-const NOT_AVAILABLE = '现在没有可以更新的提交，请先检查更新'
-const builtFailed = (commit: string, step: string, reason: string): string =>
-  `代码已快进到 ${commit.slice(0, 7)}，但${step}失败，插件还在用旧的构建：${reason}\n请在插件目录运行 pnpm install && pnpm run build，再重启 DSH。`
+const NOT_AVAILABLE = '现在没有可以更新的版本，请先检查更新'
+const NO_MANAGER = '当前 DSH 没有提供插件管理服务，无法更新'
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-/**
- * Run one pnpm step in the plugin's folder; CI keeps pnpm from asking anything.
- * @throws PluginUpdateError saying the code moved on but the build did not.
- */
-async function runPnpm(deps: PluginUpdaterDeps, step: PnpmStep, commit: string): Promise<void> {
-  const env = { ...process.env, ...deps.env() }
-  const { argv } = startOnWindows({ argv: ['pnpm', ...step.args], env: deps.env() }, deps.platform, env)
-  const result = await deps
-    .run(argv, { cwd: deps.pluginDir, env: { ...env, CI: '1' }, timeoutMs: step.timeoutMs })
-    .catch((error: unknown) => ({ exitCode: -1, stdout: '', stderr: messageOf(error) }))
-  if (result.exitCode !== 0) throw new PluginUpdateError(builtFailed(commit, step.label, reasonOf(result)))
+function nameOf(text: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return typeof parsed === 'object' && parsed !== null && 'name' in parsed && typeof parsed.name === 'string'
+      ? parsed.name
+      : null
+  } catch (_error: unknown) {
+    // No readable package.json: the plugin manager cannot be asked about it by name.
+    return null
+  }
 }
 
-const diskVersion = async (dir: string): Promise<string | null> =>
-  versionOf(await readFile(join(dir, 'package.json'), 'utf8').catch(() => ''))
-
-/** The revision the plugin is loaded from; no commit unless its folder is a checkout of its own. */
-async function readLoaded(git: CheckoutGit): Promise<Revision> {
-  const version = await diskVersion(git.dir)
+async function readLoaded(git: CheckoutGit): Promise<Loaded> {
+  const text = await readFile(join(git.dir, 'package.json'), 'utf8').catch(() => '')
+  const name = nameOf(text)
   const checkout = await isCheckoutRoot(git).catch(() => false)
   const commit = checkout ? await git.read(['rev-parse', 'HEAD']).catch(() => '') : ''
-  return { version, commit: commit === '' ? null : commit }
+  return { name, version: versionOf(text), commit: commit === '' ? null : commit, checkout }
 }
 
-/** Where the checkout stands; a check that fails is answered as `error`, not thrown. */
-async function readStatus(
-  git: CheckoutGit,
-  running: Revision,
-  fetch: boolean,
-  now: number,
-): Promise<PluginUpdateStatus> {
-  const common = { dir: git.dir, running, commits: [], checkedAt: new Date(now).toISOString() }
-  const fallback = { ...common, installed: running, latest: null, reloadPending: false }
-  if (!(await isCheckoutRoot(git).catch(() => false))) return { ...fallback, state: 'unsupported' }
-  try {
-    const checkout: CheckoutState = await readCheckout(git, { fetch, diskVersion: await diskVersion(git.dir) })
-    const reloadPending = running.commit !== null && checkout.installed.commit !== running.commit
-    return { ...common, ...checkout, reloadPending }
-  } catch (error: unknown) {
-    return { ...fallback, state: 'error', message: messageOf(error) }
-  }
+async function resolveInstall(loaded: Loaded, manager: PluginManager | undefined): Promise<Install> {
+  if (loaded.checkout) return { kind: 'link' }
+  if (manager === undefined || loaded.name === null) return { kind: 'unknown' }
+  const bundle = await findBundle(manager, loaded.name).catch(() => undefined)
+  const source = typeof bundle?.source === 'string' ? parseSource(bundle.source) : { kind: 'unknown' as const }
+  // A `link:` to a folder that is not a checkout's root has nothing to pull either.
+  if (source.kind !== 'git') return { kind: source.kind === 'npm' ? 'npm' : 'unknown' }
+  const version = typeof bundle?.version === 'string' ? bundle.version : loaded.version
+  const install = { ...source, enabled: bundle?.enabled !== false, version }
+  return { kind: 'git', install, shown: shownSource(typeof bundle?.source === 'string' ? bundle.source : source.base) }
 }
 
-/**
- * Create the updater; it reads the commit the plugin was loaded from right away.
- * @param deps - the plugin's folder and how to run commands there.
- * @returns the status reader and the updater.
- */
-export function createPluginUpdater(deps: PluginUpdaterDeps): PluginUpdater {
-  const { pluginDir, run, now = Date.now } = deps
-  const git = new CheckoutGit(run, pluginDir, deps.env)
-  // The plugin is reloaded from scratch after its files change, so what is on disk now is what runs.
-  const loaded = readLoaded(git)
-  let updating = false
-  const read = async (fetch: boolean): Promise<PluginUpdateStatus> => readStatus(git, await loaded, fetch, now())
+const NOT_LOADED: Loaded = { name: null, version: null, commit: null, checkout: false }
 
-  async function apply(current: PluginUpdateStatus): Promise<PluginUpdateStatus> {
-    const from = current.installed
-    const target = current.latest?.commit ?? ''
-    await git.must(['merge', '--ff-only', '--quiet', target], '快进合并失败', MERGE_TIMEOUT_MS)
-    const changed = await git.read(['diff', '--name-only', from.commit ?? target, target, '--', ...DEPENDENCY_FILES])
-    const reinstalled = changed !== ''
-    if (reinstalled) await runPnpm(deps, INSTALL_STEP, target)
-    await runPnpm(deps, BUILD_STEP, target)
-    const after = await read(false)
-    return { ...after, updated: { from, to: after.installed, reinstalled } }
+/** The updater behind the routes; one per plugin load. */
+class Updater implements PluginUpdater {
+  private readonly git: CheckoutGit
+  /** The plugin is reloaded from scratch after its files change, so what is on disk now is what runs. */
+  private readonly loaded: Promise<Loaded>
+  private updating = false
+  /** Set once a Git install's new version waits for a restart. */
+  private restartPending = false
+
+  constructor(private readonly deps: PluginUpdaterDeps) {
+    this.git = new CheckoutGit(deps.run, deps.pluginDir, deps.env)
+    this.loaded = readLoaded(this.git).catch(() => NOT_LOADED)
   }
 
-  async function update(): Promise<PluginUpdateStatus> {
-    if (updating) throw new PluginUpdateError(BUSY)
-    updating = true
+  async kind(): Promise<InstallKind> {
+    return (await this.install()).kind
+  }
+
+  status({ fetch }: { readonly fetch: boolean }): Promise<PluginUpdateStatus> {
+    return this.read(fetch)
+  }
+
+  async update(): Promise<PluginUpdateStatus> {
+    if (this.updating) throw new PluginUpdateError(BUSY)
+    this.updating = true
     try {
-      const current = await read(true)
+      const target = await this.install()
+      const current = await this.read(true, target)
       if (current.state === 'error') throw new PluginUpdateError(current.message ?? NOT_AVAILABLE)
       if (current.state !== 'available') throw new PluginUpdateError(NOT_AVAILABLE)
-      return await apply(current)
+      return target.kind === 'git' ? await this.applyGit(current, target) : await this.applyLink(current)
     } finally {
-      updating = false
+      this.updating = false
     }
   }
 
-  return { status: ({ fetch }) => read(fetch), update }
+  private async install(): Promise<Install> {
+    return resolveInstall(await this.loaded, this.deps.pluginManager?.())
+  }
+
+  private checkedAt(): string {
+    return new Date((this.deps.now ?? Date.now)()).toISOString()
+  }
+
+  /** Where the install stands; a check that fails is answered as `error`, not thrown. */
+  private async read(fetch: boolean, found?: Install): Promise<PluginUpdateStatus> {
+    const running = await this.loaded
+    const target = found ?? (await this.install())
+    const dir = target.kind === 'git' ? target.shown : this.deps.pluginDir
+    const common = { kind: target.kind, dir, running, commits: [], checkedAt: this.checkedAt() }
+    const fallback = { ...common, installed: running, latest: null, reloadPending: false }
+    try {
+      if (target.kind === 'link') return { ...common, ...(await this.readLink(fetch, running)) }
+      if (target.kind !== 'git') return { ...fallback, state: 'unsupported' }
+      const state = await readGitInstall(target.install, this.deps.run, this.deps.env)
+      const reloadPending = this.restartPending || state.installed.version !== running.version
+      return { ...common, running: { ...running, commit: null }, ...state, reloadPending }
+    } catch (error: unknown) {
+      return { ...fallback, state: 'error', message: messageOf(error) }
+    }
+  }
+
+  private async readLink(fetch: boolean, running: Revision) {
+    const disk = versionOf(await readFile(join(this.deps.pluginDir, 'package.json'), 'utf8'))
+    const state = await readLinkInstall(this.git, fetch, disk)
+    return { ...state, reloadPending: running.commit !== null && state.installed.commit !== running.commit }
+  }
+
+  private async applyLink(current: PluginUpdateStatus): Promise<PluginUpdateStatus> {
+    const from = current.installed
+    const reinstalled = await applyLinkInstall(this.git, this.deps, from, current.latest?.commit ?? '')
+    const after = await this.read(false, { kind: 'link' })
+    return { ...after, updated: { from, to: after.installed, reinstalled } }
+  }
+
+  private async applyGit(
+    current: PluginUpdateStatus,
+    target: Extract<Install, { kind: 'git' }>,
+  ): Promise<PluginUpdateStatus> {
+    const manager = this.deps.pluginManager?.()
+    if (manager === undefined) throw new PluginUpdateError(NO_MANAGER)
+    const from = current.installed
+    const to = { version: current.latest?.version ?? null, commit: current.latest?.commit ?? '' }
+    const name = (await this.loaded).name ?? ''
+    const application = await installGit(manager, target.install, {
+      name,
+      version: to.version ?? '',
+      commit: to.commit,
+    })
+    // No second network read: the manager checked that exactly this version came in.
+    this.restartPending = this.restartPending || application === 'restart-required'
+    const reloadPending = application === 'restart-required'
+    const updated = { from, to, reinstalled: true, application }
+    return { ...current, state: 'up-to-date', installed: to, checkedAt: this.checkedAt(), reloadPending, updated }
+  }
+}
+
+/**
+ * Create the updater; it reads what the plugin was loaded from right away.
+ * @param deps - the plugin's folder, how to run commands there and DSH's plugin manager.
+ * @returns the kind reader, the status reader and the updater.
+ */
+export function createPluginUpdater(deps: PluginUpdaterDeps): PluginUpdater {
+  return new Updater(deps)
 }

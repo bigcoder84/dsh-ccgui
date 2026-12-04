@@ -14,25 +14,33 @@ const SECTION_CLASS = 'dsh-ccgui-plugin-update'
 const PAGE_CLASS = 'dsh-ccgui-settings'
 const SHORT_COMMIT = 7
 
-const INTRO =
-  '检查插件所在 Git 仓库的上游分支，有新提交时一键更新：快进合并，依赖有变化时重新安装，再构建插件。只适用于从本地 clone 目录安装的插件。'
+const INTROS: Readonly<Record<'link' | 'git', string>> = {
+  link: '插件从本地 clone 目录安装：检查上游分支有没有新提交，一键快进合并，依赖有变化时重新安装，再构建插件。',
+  git: '插件从 Git 链接安装：检查远端默认分支的版本号，更高时一键交给 DSH 的插件管理安装，装不上会恢复原样。',
+}
 const CHECKING = '正在检查更新…'
 const CHECK_FAILED = '检查失败'
-const UPDATING = '正在拉取、安装依赖并构建，可能需要一两分钟…'
+const UPDATING: Readonly<Record<'link' | 'git', string>> = {
+  link: '正在拉取、安装依赖并构建，可能需要一两分钟…',
+  git: '正在由 DSH 的插件管理安装新版本，可能需要一两分钟…',
+}
 const CHECK = '检查更新'
 const UPDATE = '更新'
 const IN_STEP = '和上游一致'
 const AVAILABLE_DESC = '更新会快进合并到上游，依赖有变化时重新安装，再构建插件。'
+const GIT_AVAILABLE_DESC = '更新由 DSH 的插件管理安装远端的这个版本。'
 const BLOCKED_REASONS: Readonly<Record<NonNullable<PluginUpdateStatus['blocked']>, string>> = {
   detached: '插件目录的 HEAD 不在分支上，请先切回一个分支。',
   'no-upstream': '当前分支没有设置上游分支（git branch -u），不知道从哪里更新。',
   diverged: '本地有上游没有的提交，不能快进，请在插件目录手动合并。',
   dirty: '插件目录有未提交的改动，为免覆盖，请先提交或暂存。',
+  'no-version': '远端的 package.json 没有可比较的版本号，判断不了有没有新版本。',
 }
 const UNSUPPORTED =
   '插件目录不是 Git 仓库的根目录，多半是从 npm 或 Git 链接安装的，请在 DSH 的「插件」页更新；想用这里更新，请改为从本地 clone 目录安装。'
 const aheadLabel = (count: number): string => `本地比上游多 ${String(count)} 个提交，不需要更新`
 const behindTitle = (count: number): string => `有 ${String(count)} 个新提交`
+const newVersionTitle = (version: string): string => `有新版本 ${version}`
 const commitsTitle = (count: number, shown: number): string =>
   count > shown ? `上游的新提交（最近 ${String(shown)} 个，共 ${String(count)} 个）` : '上游的新提交'
 const checkedLabel = (iso: string): string => {
@@ -41,8 +49,12 @@ const checkedLabel = (iso: string): string => {
   const pad = (value: number): string => String(value).padStart(2, '0')
   return `检查于 ${pad(time.getHours())}:${pad(time.getMinutes())}`
 }
-const updatedLabel = (to: string): string =>
-  `已更新到 ${to}。DSH 发现插件文件变化后会自动重新加载；如果界面没有变化，请重启 DSH。`
+const UPDATED_TAILS = {
+  link: 'DSH 发现插件文件变化后会自动重新加载；如果界面没有变化，请重启 DSH。',
+  applied: 'DSH 已重新加载插件。',
+  'restart-required': '重启 DSH 后生效。',
+} as const
+const updatedLabel = (to: string, tail: keyof typeof UPDATED_TAILS): string => `已更新到 ${to}。${UPDATED_TAILS[tail]}`
 const reloadLabel = (disk: string, running: string): string =>
   `插件目录已在 ${disk}，正在运行的还是 ${running}，重启 DSH 后生效。`
 
@@ -112,7 +124,9 @@ function summaryOf(status: PluginUpdateStatus): Summary {
     case 'up-to-date':
       return { tone: 'ok', title: '已是最新', desc: ahead > 0 ? aheadLabel(ahead) : IN_STEP }
     case 'available':
-      return { tone: 'warn', title: behindTitle(status.latest?.behind ?? 0), desc: AVAILABLE_DESC }
+      return status.kind === 'git'
+        ? { tone: 'warn', title: newVersionTitle(status.latest?.version ?? ''), desc: GIT_AVAILABLE_DESC }
+        : { tone: 'warn', title: behindTitle(status.latest?.behind ?? 0), desc: AVAILABLE_DESC }
     case 'blocked':
       return {
         tone: 'warn',
@@ -208,7 +222,7 @@ function Facts({ status }: { readonly status: PluginUpdateStatus }): ReactElemen
     status.branch === undefined ? undefined : `${status.branch}${status.upstream ? ` → ${status.upstream}` : ''}`
   return (
     <dl className={`${SECTION_CLASS}-facts`}>
-      <Fact label="插件目录" title={status.dir}>
+      <Fact label={status.kind === 'git' ? '安装来源' : '插件目录'} title={status.dir}>
         {status.dir}
       </Fact>
       {branch === undefined ? null : <Fact label="分支">{branch}</Fact>}
@@ -244,7 +258,9 @@ function Commits({ status }: { readonly status: PluginUpdateStatus }): ReactElem
 
 /** The notice that follows a status: just updated, or a newer checkout than the running plugin. */
 function afterNotice(status: PluginUpdateStatus): Notice {
-  if (status.updated !== undefined) return { tone: 'ok', text: updatedLabel(revisionLabel(status.updated.to)) }
+  if (status.updated !== undefined) {
+    return { tone: 'ok', text: updatedLabel(revisionLabel(status.updated.to), status.updated.application ?? 'link') }
+  }
   if (status.reloadPending) {
     return { tone: 'warn', text: reloadLabel(revisionLabel(status.installed), revisionLabel(status.running)) }
   }
@@ -352,14 +368,41 @@ function FirstCheck({
 }
 
 /**
+ * Whether the tab applies: only to a plugin installed from a local clone or a Git URL. Asks no
+ * remote; until the answer comes, and when it fails, the tab stays out.
+ * @param api - the update routes, or undefined when the host has none.
+ * @returns true once the plugin is known to update here.
+ */
+export function usePluginUpdatable(api: PluginUpdateApi | undefined): boolean {
+  const [updatable, setUpdatable] = useState(false)
+  useEffect(() => {
+    if (api === undefined) return undefined
+    let live = true
+    api.kind().then(
+      (kind) => {
+        if (live) setUpdatable(kind === 'link' || kind === 'git')
+      },
+      (_error: unknown) => {
+        // Nothing to show either way: an install the routes cannot read is not one to update here.
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [api])
+  return updatable
+}
+
+/**
  * @param props.api - reads the status and runs the update.
  * @returns the tab.
  */
 export function PluginUpdateSection({ api }: { readonly api: PluginUpdateApi }): ReactElement {
   const { status, pending, notice, check, update } = usePluginUpdate(api)
+  const kind = status?.kind === 'git' ? 'git' : 'link'
   return (
     <section className={SECTION_CLASS}>
-      <p className={`${PAGE_CLASS}-intro`}>{INTRO}</p>
+      <p className={`${PAGE_CLASS}-intro`}>{INTROS[kind]}</p>
       {status === undefined ? (
         <FirstCheck notice={notice} pending={pending} check={check} />
       ) : (
@@ -371,7 +414,7 @@ export function PluginUpdateSection({ api }: { readonly api: PluginUpdateApi }):
           <Commits status={status} />
         </div>
       )}
-      {pending === 'update' ? <div className={`${SECTION_CLASS}-note`}>{UPDATING}</div> : null}
+      {pending === 'update' ? <div className={`${SECTION_CLASS}-note`}>{UPDATING[kind]}</div> : null}
       {status === undefined ? null : <NoticeLine notice={notice} />}
     </section>
   )

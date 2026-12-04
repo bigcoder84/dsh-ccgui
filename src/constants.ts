@@ -130,6 +130,8 @@ export const PLUGIN_UPDATE_ROUTE = '/dsh-ccgui/plugin-update'
 
 /** The self-update operations under {@link PLUGIN_UPDATE_ROUTE}. */
 export const PLUGIN_UPDATE_OPERATIONS = {
+  /** POST `{}`: how the plugin was installed (`link`, `git`, `npm` or `unknown`); asks no remote. */
+  kind: 'kind',
   /** POST `{ fetch? }`: where the plugin's checkout stands against its upstream; `fetch: false` skips the network. */
   status: 'status',
   /** POST `{}`: fast-forward to the upstream, reinstall dependencies when they changed, and build. */
