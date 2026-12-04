@@ -1,0 +1,56 @@
+/**
+ * The browser side of the 插件更新 tab: ask where the plugin's git checkout stands against its
+ * upstream, and fast-forward and build it. The Node half (src/plugin-update/) does the work.
+ * @module dsh-ccgui/client/plugin-update-api
+ */
+
+import { PLUGIN_UPDATE_OPERATIONS, PLUGIN_UPDATE_ROUTE } from '../constants.ts'
+import { postJson } from './git-post.ts'
+import type { Fetch } from './git-post.ts'
+
+export interface UpdateRevision {
+  readonly version: string | null
+  readonly commit: string | null
+}
+
+interface LatestUpdateRevision extends UpdateRevision {
+  readonly behind: number
+  readonly ahead: number
+}
+
+type UpdateBlockedReason = 'detached' | 'no-upstream' | 'diverged' | 'dirty'
+
+/** What the Node half answers; see src/plugin-update/updater.ts. */
+export interface PluginUpdateStatus {
+  readonly state: 'up-to-date' | 'available' | 'blocked' | 'error' | 'unsupported'
+  readonly blocked?: UpdateBlockedReason
+  readonly message?: string
+  readonly dir: string
+  readonly branch?: string
+  readonly upstream?: string
+  readonly running: UpdateRevision
+  readonly installed: UpdateRevision
+  readonly latest: LatestUpdateRevision | null
+  readonly commits: readonly { readonly commit: string; readonly subject: string }[]
+  readonly reloadPending: boolean
+  readonly checkedAt: string
+  readonly updated?: { readonly from: UpdateRevision; readonly to: UpdateRevision; readonly reinstalled: boolean }
+}
+
+export interface PluginUpdateApi {
+  /** `fetch: false` compares with what was fetched before, without the network. */
+  status(fetch: boolean): Promise<PluginUpdateStatus>
+  update(): Promise<PluginUpdateStatus>
+}
+
+/**
+ * Bind the routes.
+ * @param fetchFn - the fetch to use.
+ * @returns the status reader and the updater; each rejects with a message ready to show.
+ */
+export function createPluginUpdateApi(fetchFn: Fetch): PluginUpdateApi {
+  return {
+    status: (fetch) => postJson(fetchFn, `${PLUGIN_UPDATE_ROUTE}/${PLUGIN_UPDATE_OPERATIONS.status}`, { fetch }),
+    update: () => postJson(fetchFn, `${PLUGIN_UPDATE_ROUTE}/${PLUGIN_UPDATE_OPERATIONS.update}`, {}),
+  }
+}

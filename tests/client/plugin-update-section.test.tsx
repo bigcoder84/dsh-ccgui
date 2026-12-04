@@ -1,0 +1,176 @@
+// @vitest-environment jsdom
+/// <reference lib="dom" />
+
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createCliPrefs } from '../../src/client/cli-prefs.ts'
+import { createCliSwitches } from '../../src/client/cli-switches.ts'
+import { createFeatureSettings } from '../../src/client/feature-settings.ts'
+import type { Fetch } from '../../src/client/git-post.ts'
+import { createPluginUpdateApi } from '../../src/client/plugin-update-api.ts'
+import type { PluginUpdateApi, PluginUpdateStatus } from '../../src/client/plugin-update-api.ts'
+import { PluginUpdateSection, revisionLabel } from '../../src/client/plugin-update-section.tsx'
+import { SettingsPage } from '../../src/client/settings-page.tsx'
+
+const OLD = 'a'.repeat(40)
+const NEW = 'b'.repeat(40)
+
+const UP_TO_DATE: PluginUpdateStatus = {
+  state: 'up-to-date',
+  dir: '/work/dsh-ccgui',
+  branch: 'main',
+  upstream: 'origin/main',
+  running: { version: '1.0.6', commit: OLD },
+  installed: { version: '1.0.6', commit: OLD },
+  latest: { version: '1.0.6', commit: OLD, behind: 0, ahead: 0 },
+  commits: [],
+  reloadPending: false,
+  checkedAt: '2026-12-04T00:00:00.000Z',
+}
+
+const AVAILABLE: PluginUpdateStatus = {
+  ...UP_TO_DATE,
+  state: 'available',
+  latest: { version: '1.0.7', commit: NEW, behind: 25, ahead: 0 },
+  commits: [{ commit: NEW, subject: 'feat: something new' }],
+}
+
+function fakeApi(overrides: Partial<PluginUpdateApi> = {}): PluginUpdateApi {
+  return { status: vi.fn(async () => UP_TO_DATE), update: vi.fn(async () => UP_TO_DATE), ...overrides }
+}
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('revisionLabel', () => {
+  it('shows the version with the short commit, or whichever is known', () => {
+    expect(revisionLabel({ version: '1.0.6', commit: OLD })).toBe('1.0.6 (aaaaaaa)')
+    expect(revisionLabel({ version: null, commit: OLD })).toBe('aaaaaaa')
+    expect(revisionLabel({ version: '1.0.6', commit: null })).toBe('1.0.6')
+    expect(revisionLabel(null)).toBe('—')
+  })
+})
+
+describe('PluginUpdateSection', () => {
+  it('checks once when opened and shows where the checkout stands', async () => {
+    const api = fakeApi()
+    render(<PluginUpdateSection api={api} />)
+    expect(screen.getByText('正在检查更新…')).toBeDefined()
+    expect(await screen.findByText('已是最新')).toBeDefined()
+    expect(screen.getByText('/work/dsh-ccgui')).toBeDefined()
+    expect(screen.getByText('main → origin/main')).toBeDefined()
+    expect(screen.getAllByText('1.0.6 (aaaaaaa)')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: '更新' })).toBeNull()
+    expect(api.status).toHaveBeenCalledWith(true)
+  })
+
+  it('lists the new commits and updates on click', async () => {
+    const updated: PluginUpdateStatus = {
+      ...UP_TO_DATE,
+      installed: { version: '1.0.7', commit: NEW },
+      reloadPending: true,
+      updated: { from: UP_TO_DATE.installed, to: { version: '1.0.7', commit: NEW }, reinstalled: false },
+    }
+    const api = fakeApi({ status: vi.fn(async () => AVAILABLE), update: vi.fn(async () => updated) })
+    render(<PluginUpdateSection api={api} />)
+    expect(await screen.findByText('上游有 25 个新提交（显示最近 1 个）：')).toBeDefined()
+    expect(screen.getByText('feat: something new')).toBeDefined()
+    await userEvent.click(screen.getByRole('button', { name: '更新' }))
+    expect(await screen.findByText(/已更新到 1\.0\.7 \(bbbbbbb\)/)).toBeDefined()
+    expect(api.update).toHaveBeenCalledOnce()
+  })
+
+  it('says why it cannot update', async () => {
+    const blocked: PluginUpdateStatus = { ...AVAILABLE, state: 'blocked', blocked: 'dirty' }
+    render(<PluginUpdateSection api={fakeApi({ status: vi.fn(async () => blocked) })} />)
+    expect(await screen.findByText('插件目录有未提交的改动，为免覆盖，请先提交或暂存。')).toBeDefined()
+    expect(screen.queryByRole('button', { name: '更新' })).toBeNull()
+    cleanup()
+    const failed: PluginUpdateStatus = { ...UP_TO_DATE, state: 'error', message: '拉取远端失败：timeout', latest: null }
+    render(<PluginUpdateSection api={fakeApi({ status: vi.fn(async () => failed) })} />)
+    expect(await screen.findByText('拉取远端失败：timeout')).toBeDefined()
+  })
+
+  it('offers no buttons for an install that is not a checkout', async () => {
+    const unsupported: PluginUpdateStatus = { ...UP_TO_DATE, state: 'unsupported', latest: null }
+    render(<PluginUpdateSection api={fakeApi({ status: vi.fn(async () => unsupported) })} />)
+    expect(await screen.findByText(/插件目录不是 Git 仓库的根目录/)).toBeDefined()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('warns when the checkout is ahead of the running plugin', async () => {
+    const pending: PluginUpdateStatus = {
+      ...UP_TO_DATE,
+      installed: { version: '1.0.7', commit: NEW },
+      reloadPending: true,
+    }
+    render(<PluginUpdateSection api={fakeApi({ status: vi.fn(async () => pending) })} />)
+    expect(
+      await screen.findByText('插件目录已在 1.0.7 (bbbbbbb)，正在运行的还是 1.0.6 (aaaaaaa)，重启 DSH 后生效。'),
+    ).toBeDefined()
+  })
+
+  it('shows a failed first check with a way to try again', async () => {
+    const status = vi.fn().mockRejectedValueOnce(new Error('无法连接到 DSH 服务')).mockResolvedValue(UP_TO_DATE)
+    render(<PluginUpdateSection api={fakeApi({ status })} />)
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '无法连接到 DSH 服务')
+    await userEvent.click(screen.getByRole('button', { name: '检查更新' }))
+    expect(await screen.findByText('已是最新')).toBeDefined()
+  })
+
+  it('reads the status again without the network after a failed update', async () => {
+    const status = vi.fn().mockResolvedValueOnce(AVAILABLE).mockResolvedValue(UP_TO_DATE)
+    const update = vi.fn(() => Promise.reject(new Error('代码已快进到 bbbbbbb，但构建失败')))
+    render(<PluginUpdateSection api={fakeApi({ status, update })} />)
+    await userEvent.click(await screen.findByRole('button', { name: '更新' }))
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '代码已快进到 bbbbbbb，但构建失败')
+    await waitFor(() => {
+      expect(status).toHaveBeenLastCalledWith(false)
+    })
+    expect(await screen.findByText('已是最新')).toBeDefined()
+  })
+
+  it('ignores answers that arrive after it closed', async () => {
+    let answer: (value: PluginUpdateStatus) => void = () => undefined
+    const status = vi.fn(() => new Promise<PluginUpdateStatus>((resolve) => (answer = resolve)))
+    const { unmount } = render(<PluginUpdateSection api={fakeApi({ status })} />)
+    unmount()
+    answer(UP_TO_DATE)
+    await Promise.resolve()
+    expect(status).toHaveBeenCalledOnce()
+  })
+})
+
+describe('createPluginUpdateApi', () => {
+  it('posts to the status and update routes', async () => {
+    const fetchFn = vi.fn<Fetch>(async () => Response.json({ success: true, data: UP_TO_DATE }))
+    const api = createPluginUpdateApi(fetchFn)
+    expect(await api.status(false)).toEqual(UP_TO_DATE)
+    await api.update()
+    expect(fetchFn.mock.calls.map(([url, init]) => [url, init.body])).toEqual([
+      ['/dsh-ccgui/plugin-update/status', '{"fetch":false}'],
+      ['/dsh-ccgui/plugin-update/update', '{}'],
+    ])
+  })
+})
+
+describe('SettingsPage', () => {
+  it('adds the 插件更新 tab when the plugin can update itself', async () => {
+    const storage = { getItem: () => null, setItem: () => undefined }
+    render(
+      <SettingsPage
+        settings={createFeatureSettings(storage)}
+        cliPrefs={createCliPrefs(storage)}
+        cliSwitches={createCliSwitches(
+          { read: () => new Promise(() => undefined), set: vi.fn(), adopt: vi.fn() },
+          () => [],
+        )}
+        pluginUpdate={fakeApi()}
+      />,
+    )
+    await userEvent.click(screen.getByRole('tab', { name: '插件更新' }))
+    expect(await screen.findByText('已是最新')).toBeDefined()
+  })
+})

@@ -77,6 +77,7 @@ describe('CliBridge mode route', () => {
         '/dsh-ccgui/context',
         '/dsh-ccgui/background',
         '/dsh-ccgui/usage',
+        '/dsh-ccgui/plugin-update',
       ])
     })
     return routes[1] as Route

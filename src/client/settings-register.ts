@@ -9,6 +9,7 @@ import type { CliPrefs } from './cli-prefs.ts'
 import type { CliSwitches } from './cli-switches.ts'
 import type { CommitSettingsApi } from './commit-settings-api.ts'
 import { whileEnabled } from './feature-settings.ts'
+import type { PluginUpdateApi } from './plugin-update-api.ts'
 import type { FeatureId, FeatureSettings } from './feature-settings.ts'
 import { SETTINGS_TITLE, SettingsIcon, SettingsPage } from './settings-page.tsx'
 import type { UsageStore } from './usage/index.ts'
@@ -45,6 +46,7 @@ export interface SettingsPages {
   readonly cliSwitches: CliSwitches
   readonly commitSettings?: CommitSettingsApi | undefined
   readonly usage?: UsageStore | undefined
+  readonly pluginUpdate?: PluginUpdateApi | undefined
 }
 
 /** The section and its navigation icon share this id; the icon slot matches it against sections. */
@@ -63,10 +65,10 @@ function isDisposable(value: unknown): value is Disposable {
  * @param ctx - the plugin's client context.
  * @param settings - the feature settings the page edits.
  * @param pages - what the other tabs edit: the CLI switcher order, the CLI switches, the
- *   AI commit message settings and the quota rings.
+ *   AI commit message settings, the quota rings and the plugin's update.
  */
 export function registerSettingsPage(ctx: SettingsContext, settings: FeatureSettings, pages: SettingsPages): void {
-  const { cliPrefs, cliSwitches, commitSettings, usage } = pages
+  const { cliPrefs, cliSwitches, commitSettings, usage, pluginUpdate } = pages
   ctx.slots.inject('settings.section', () =>
     ctx.slots.register(
       {
@@ -74,7 +76,7 @@ export function registerSettingsPage(ctx: SettingsContext, settings: FeatureSett
         id: SETTINGS_SECTION_ID,
         order: SETTINGS_ORDER,
         label: SETTINGS_TITLE,
-        inject: () => ({ settings, cliPrefs, cliSwitches, commitSettings, usage }),
+        inject: () => ({ settings, cliPrefs, cliSwitches, commitSettings, usage, pluginUpdate }),
       },
       SettingsPage,
     ),
