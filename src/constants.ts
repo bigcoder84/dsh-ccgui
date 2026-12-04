@@ -121,3 +121,17 @@ export const USAGE_OPERATIONS = {
   /** POST `{ provider }`: probe that provider's website egress again. */
   egressRefresh: 'egress-refresh',
 } as const
+
+/**
+ * Prefix of the settings page's 插件更新 routes: the browser posts to `<prefix>/<operation>`,
+ * one of {@link PLUGIN_UPDATE_OPERATIONS}.
+ */
+export const PLUGIN_UPDATE_ROUTE = '/dsh-ccgui/plugin-update'
+
+/** The self-update operations under {@link PLUGIN_UPDATE_ROUTE}. */
+export const PLUGIN_UPDATE_OPERATIONS = {
+  /** POST `{ fetch? }`: where the plugin's checkout stands against its upstream; `fetch: false` skips the network. */
+  status: 'status',
+  /** POST `{}`: fast-forward to the upstream, reinstall dependencies when they changed, and build. */
+  update: 'update',
+} as const

@@ -22,6 +22,7 @@ import { createCliPrefs } from './cli-prefs.ts'
 import { createCliSwitchApi } from './cli-switch-api.ts'
 import { createCliSwitches } from './cli-switches.ts'
 import { createCommitSettingsApi } from './commit-settings-api.ts'
+import { createPluginUpdateApi } from './plugin-update-api.ts'
 import { contextApiFor } from './context-api.ts'
 import { CliContextMeter } from './context-meter.tsx'
 import { CONTEXT_METER_STYLES } from './context-meter-styles.ts'
@@ -295,6 +296,7 @@ export function apply(ctx: ClientContext): void {
     commitSettings: createCommitSettingsApi((input, init) => window.fetch(input, init)),
     usage,
     backgroundSettings: createBackgroundSettingsApi((input, init) => window.fetch(input, init)),
+    pluginUpdate: createPluginUpdateApi((input, init) => window.fetch(input, init)),
   })
   registerSwitchableFeatures(ctx, settings)
   registerAddToChat(ctx)

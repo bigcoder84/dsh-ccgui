@@ -4,13 +4,14 @@
  * providers (cli-prefs-section.tsx), the AI commit message's model and prompt
  * (commit-settings-section.tsx), the quota rings' providers and egress checks
  * (usage/usage-settings-section.tsx), the switches for the plugin's interface additions
- * (features-section.tsx), the features that are not open yet (more-section.tsx) and the
- * release notes paged by version (release-notes-section.tsx).
+ * (features-section.tsx), updating the plugin from its git checkout (plugin-update-section.tsx),
+ * the features that are not open yet (more-section.tsx) and the release notes paged by version
+ * (release-notes-section.tsx).
  * The dialog owns the chrome, title and scrolling; this renders content only.
  * @module dsh-ccgui/client/settings-page
  */
 
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { IconSlidersTwoOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CliPrefs } from './cli-prefs.ts'
 import type { CliSwitches } from './cli-switches.ts'
@@ -20,6 +21,8 @@ import { COMMIT_SETTINGS_STYLES, CommitSettingsSection } from './commit-settings
 import type { FeatureSettings } from './feature-settings.ts'
 import { FeaturesSection } from './features-section.tsx'
 import { MORE_SECTION_STYLES, MoreSection } from './more-section.tsx'
+import type { PluginUpdateApi } from './plugin-update-api.ts'
+import { PLUGIN_UPDATE_STYLES, PluginUpdateSection } from './plugin-update-section.tsx'
 import { RELEASE_NOTES_STYLES, ReleaseNotesSection } from './release-notes-section.tsx'
 import { SETTINGS_ABOUT_STYLES, SettingsAbout } from './settings-about.tsx'
 import { SETTINGS_TABS_STYLES, SettingsTabs } from './settings-tabs.tsx'
@@ -33,6 +36,7 @@ const CLI_TAB_LABEL = 'CLI 列表'
 const COMMIT_TAB_LABEL = '提交信息'
 const USAGE_TAB_LABEL = '额度圆环'
 const FEATURES_TAB_LABEL = '界面交互'
+const UPDATE_TAB_LABEL = '插件更新'
 const MORE_TAB_LABEL = '更多功能'
 const NOTES_TAB_LABEL = '版本记录'
 const PAGE_CLASS = 'dsh-ccgui-settings'
@@ -54,7 +58,17 @@ export const SETTINGS_PAGE_STYLES = `
 .${PAGE_CLASS}-row + .${PAGE_CLASS}-row { border-top: 0.5px solid var(--dsw-alias-border-l2); }
 .${PAGE_CLASS}-title { color: var(--dsw-alias-label-primary); font-size: 13px; font-weight: 500; line-height: 20px; }
 .${PAGE_CLASS}-desc { margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
-${SETTINGS_TABS_STYLES}${CLI_PREFS_STYLES}${COMMIT_SETTINGS_STYLES}${SETTINGS_ABOUT_STYLES}${MORE_SECTION_STYLES}${RELEASE_NOTES_STYLES}`
+${SETTINGS_TABS_STYLES}${CLI_PREFS_STYLES}${COMMIT_SETTINGS_STYLES}${SETTINGS_ABOUT_STYLES}${MORE_SECTION_STYLES}${RELEASE_NOTES_STYLES}${PLUGIN_UPDATE_STYLES}`
+
+/** A tab whose content needs a service the host may not have; none without it. */
+function optionalTab<T>(
+  service: T | undefined,
+  id: string,
+  label: string,
+  render: (service: T) => ReactNode,
+): readonly SettingsTab[] {
+  return service === undefined ? [] : [{ id, label, render: () => render(service) }]
+}
 
 /**
  * @param props.settings - the feature settings the switches read and write.
@@ -63,6 +77,7 @@ ${SETTINGS_TABS_STYLES}${CLI_PREFS_STYLES}${COMMIT_SETTINGS_STYLES}${SETTINGS_AB
  * @param props.commitSettings - the AI commit message settings; absent hides their tab.
  * @param props.usage - the quota rings' state, which holds their settings; absent hides their tab.
  * @param props.backgroundSettings - the background settings; absent leaves their switch out.
+ * @param props.pluginUpdate - checks and runs the plugin's update from git; absent hides its tab.
  * @returns the settings page.
  */
 export function SettingsPage({
@@ -72,6 +87,7 @@ export function SettingsPage({
   commitSettings,
   usage,
   backgroundSettings,
+  pluginUpdate,
 }: {
   readonly settings: FeatureSettings
   readonly cliPrefs: CliPrefs
@@ -79,24 +95,18 @@ export function SettingsPage({
   readonly commitSettings?: CommitSettingsApi | undefined
   readonly usage?: UsageStore | undefined
   readonly backgroundSettings?: BackgroundSettingsApi | undefined
+  readonly pluginUpdate?: PluginUpdateApi | undefined
 }): ReactElement {
-  const commitTab: readonly SettingsTab[] =
-    commitSettings === undefined
-      ? []
-      : [{ id: 'commit', label: COMMIT_TAB_LABEL, render: () => <CommitSettingsSection api={commitSettings} /> }]
-  const usageTab: readonly SettingsTab[] =
-    usage === undefined
-      ? []
-      : [{ id: 'usage', label: USAGE_TAB_LABEL, render: () => <UsageSettingsSection store={usage} /> }]
   const tabs: readonly SettingsTab[] = [
     { id: 'cli', label: CLI_TAB_LABEL, render: () => <CliPrefsSection prefs={cliPrefs} switches={cliSwitches} /> },
-    ...commitTab,
-    ...usageTab,
+    ...optionalTab(commitSettings, 'commit', COMMIT_TAB_LABEL, (api) => <CommitSettingsSection api={api} />),
+    ...optionalTab(usage, 'usage', USAGE_TAB_LABEL, (store) => <UsageSettingsSection store={store} />),
     {
       id: 'features',
       label: FEATURES_TAB_LABEL,
       render: () => <FeaturesSection settings={settings} background={backgroundSettings} />,
     },
+    ...optionalTab(pluginUpdate, 'update', UPDATE_TAB_LABEL, (api) => <PluginUpdateSection api={api} />),
     { id: 'more', label: MORE_TAB_LABEL, render: () => <MoreSection /> },
     { id: 'notes', label: NOTES_TAB_LABEL, render: () => <ReleaseNotesSection /> },
   ]

@@ -57,6 +57,7 @@ import type { CliAgentConfig, SessionStart } from './session-registry.ts'
 import { openStdioTransport } from './stdio-transport.ts'
 import { startOnWindows } from './windows-command.ts'
 import { LoginPath, diskDirs, runShell } from './login-path.ts'
+import { servePluginUpdate } from './plugin-update/index.ts'
 import { registerUsageRoutes } from './usage/index.ts'
 import type { UsageConnection } from './usage/index.ts'
 import type { AcpTransport, TransportHandlers } from './transport.ts'
@@ -252,6 +253,16 @@ export default class CliBridge extends Service {
         const settings = { text, readFailed, write: (next: string) => file.write(next) }
         return registerUsageRoutes(child.webServer, child.connection, { settings, warn: (m) => child.logger.warn(m) })
       }, 'ccgui: usage routes')
+      child.effect(
+        () =>
+          servePluginUpdate(
+            child.webServer,
+            child.connection,
+            () => this.loginPath.apply({}),
+            (m) => child.logger.warn(m),
+          ),
+        'ccgui: plugin update route',
+      )
     })
   }
 
