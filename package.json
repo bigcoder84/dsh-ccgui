@@ -57,7 +57,7 @@
     "mutation": "stryker run",
     "check": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm arch && pnpm knip && pnpm type-coverage && pnpm coverage",
     "prepublishOnly": "pnpm build",
-    "prepare": "lefthook install",
+    "prepare": "node scripts/prepare.mjs",
     "size": "node scripts/size-report.mjs"
   },
   "engines": {
