@@ -10,8 +10,11 @@ export interface BackgroundSettings {
   readonly autoContinue: boolean
 }
 
-/** Off until chosen: each such turn spends tokens and acts without the user writing. */
-export const DEFAULT_BACKGROUND_SETTINGS: BackgroundSettings = { autoContinue: false }
+/**
+ * On until turned off: a CLI that waits to be asked would otherwise sit idle after its command
+ * ends. Each such turn spends tokens, so the switch stays one click away and turns are capped.
+ */
+export const DEFAULT_BACKGROUND_SETTINGS: BackgroundSettings = { autoContinue: true }
 
 /**
  * Check settings from the page or the file.
