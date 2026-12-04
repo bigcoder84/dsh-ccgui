@@ -3,6 +3,7 @@ import type { PluginUpdateApi, PluginUpdateStatus } from '../../src/client/plugi
 import {
   APPLIED_SHOWN_MS,
   NOTICE_CHECK_INTERVAL_MS,
+  NOTICE_CHECK_JITTER_MS,
   UPDATE_NOTICE_STORAGE_KEY,
   createUpdateNotice,
   hasUpdateDot,
@@ -93,16 +94,32 @@ describe('the update notice', () => {
     expect(notice.getSnapshot().phase).toBe('available')
   })
 
-  it('checks on start and every hour after, until stopped', async () => {
+  it('checks every two hours, plus a random offset drawn again each time', () => {
+    expect(NOTICE_CHECK_INTERVAL_MS).toBe(2 * 60 * 60 * 1000)
+    expect(NOTICE_CHECK_JITTER_MS).toBeGreaterThan(0)
+  })
+
+  it('checks on start and then after each interval and its offset, until stopped', async () => {
     const api = fakeApi()
-    const notice = createUpdateNotice(api, memory())
+    const offsets = [0.5, 1]
+    const random = vi.fn(() => offsets.shift() ?? 0)
+    const notice = createUpdateNotice(api, memory(), random)
     const stop = notice.start()
     expect(api.notice).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(NOTICE_CHECK_INTERVAL_MS)
+    const first = NOTICE_CHECK_INTERVAL_MS + NOTICE_CHECK_JITTER_MS * 0.5
+    await vi.advanceTimersByTimeAsync(first - 1)
+    expect(api.notice).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
     expect(api.notice).toHaveBeenCalledTimes(2)
+    // The next wait draws its own offset, so windows opened together drift apart.
+    const second = NOTICE_CHECK_INTERVAL_MS + NOTICE_CHECK_JITTER_MS
+    await vi.advanceTimersByTimeAsync(second - 1)
+    expect(api.notice).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(api.notice).toHaveBeenCalledTimes(3)
     stop()
-    await vi.advanceTimersByTimeAsync(NOTICE_CHECK_INTERVAL_MS)
-    expect(api.notice).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(NOTICE_CHECK_INTERVAL_MS + NOTICE_CHECK_JITTER_MS)
+    expect(api.notice).toHaveBeenCalledTimes(3)
   })
 
   it('tells its listeners when it changes', async () => {

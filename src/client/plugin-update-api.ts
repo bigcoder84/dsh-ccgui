@@ -53,7 +53,7 @@ export interface PluginUpdateApi {
   /** `fetch: false` compares with what was fetched before, without the network. */
   status(fetch: boolean): Promise<PluginUpdateStatus>
   update(): Promise<PluginUpdateStatus>
-  /** A Git URL install's status, checked at most once an hour on the Node side; null for other installs. */
+  /** A Git URL install's status, checked at most once every two hours on the Node side; null for other installs. */
   notice(): Promise<PluginUpdateStatus | null>
 }
 

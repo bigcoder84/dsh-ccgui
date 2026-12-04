@@ -351,7 +351,7 @@ function useOpen(buttonRef: RefObject<HTMLButtonElement>, popoverRef: RefObject<
   return { open, setOpen, dismiss }
 }
 
-/** Opening loads the catalog again and reads the hourly update check, which the settings tab may have refreshed. */
+/** Opening loads the catalog again and reads the latest update check, which the settings tab may have refreshed. */
 function reopen({ load, updateNotice }: PickerInjected): void {
   load()
   void updateNotice?.check()

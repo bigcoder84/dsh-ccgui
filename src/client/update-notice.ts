@@ -1,7 +1,8 @@
 /**
  * The model picker's update notice: whether a Git URL install has a newer version, what the
- * one-click update is doing, and how it ended. Checks on start and once an hour; the Node side
- * keeps the answer for the hour, so windows and reopened pickers share one remote check.
+ * one-click update is doing, and how it ended. Checks on start, then every two hours plus a random
+ * offset; the Node side keeps the answer for two hours, so windows and reopened pickers share one
+ * remote check.
  * What the user passed over or acknowledged is kept in the browser, per version.
  * @module dsh-ccgui/client/update-notice
  */
@@ -9,8 +10,13 @@
 import type { PluginUpdateApi, PluginUpdateStatus } from './plugin-update-api.ts'
 import type { Store } from './store.ts'
 
-/** How often the notice asks; the Node side answers from its cache within the hour. */
-export const NOTICE_CHECK_INTERVAL_MS = 60 * 60 * 1000
+/** How often the notice asks at least; it matches the Node side's cache, so each ask past it checks. */
+export const NOTICE_CHECK_INTERVAL_MS = 2 * 60 * 60 * 1000
+/**
+ * Up to this much is added to each wait, drawn again every time, so windows and installs started
+ * together do not keep asking the remote at the same moment.
+ */
+export const NOTICE_CHECK_JITTER_MS = 15 * 60 * 1000
 /** How long "the new version is in effect" stays before the strip goes away. */
 export const APPLIED_SHOWN_MS = 3000
 export const UPDATE_NOTICE_STORAGE_KEY = 'dsh-ccgui.update-notice'
@@ -24,7 +30,7 @@ export type UpdateNoticeView =
   | { readonly phase: 'failed'; readonly latest: string; readonly message: string }
 
 export interface UpdateNotice extends Store<UpdateNoticeView> {
-  /** Check now, then every hour; returns what stops it. */
+  /** Check now, then every two hours plus a random offset; returns what stops it. */
   start(): () => void
   check(): Promise<void>
   /** Install the offered version, or try a failed one again. */
@@ -104,11 +110,13 @@ class Notice implements UpdateNotice {
   private view: UpdateNoticeView = HIDDEN
   private seen: Seen
   private hideTimer: ReturnType<typeof setTimeout> | undefined
+  private checkTimer: ReturnType<typeof setTimeout> | undefined
   private listeners: ReadonlySet<() => void> = new Set()
 
   constructor(
     private readonly api: PluginUpdateApi,
     private readonly storage: UpdateNoticeStorage,
+    private readonly random: () => number,
   ) {
     this.seen = readSeen(storage)
   }
@@ -124,11 +132,20 @@ class Notice implements UpdateNotice {
 
   start(): () => void {
     void this.check()
-    const timer = setInterval(() => void this.check(), NOTICE_CHECK_INTERVAL_MS)
+    this.scheduleCheck()
     return () => {
-      clearInterval(timer)
+      if (this.checkTimer !== undefined) clearTimeout(this.checkTimer)
       if (this.hideTimer !== undefined) clearTimeout(this.hideTimer)
+      this.checkTimer = undefined
     }
+  }
+
+  private scheduleCheck(): void {
+    const wait = NOTICE_CHECK_INTERVAL_MS + Math.round(this.random() * NOTICE_CHECK_JITTER_MS)
+    this.checkTimer = setTimeout(() => {
+      void this.check()
+      this.scheduleCheck()
+    }, wait)
   }
 
   async check(): Promise<void> {
@@ -190,8 +207,13 @@ class Notice implements UpdateNotice {
  * Create the notice.
  * @param api - the plugin update routes.
  * @param storage - where the passed-over versions are kept.
+ * @param random - draws each wait's offset, in [0, 1).
  * @returns the notice.
  */
-export function createUpdateNotice(api: PluginUpdateApi, storage: UpdateNoticeStorage): UpdateNotice {
-  return new Notice(api, storage)
+export function createUpdateNotice(
+  api: PluginUpdateApi,
+  storage: UpdateNoticeStorage,
+  random: () => number = Math.random,
+): UpdateNotice {
+  return new Notice(api, storage, random)
 }

@@ -1,6 +1,6 @@
 /**
  * The model picker's update notice: where a Git URL install stands, checked against the remote
- * at most once an hour. The answer is kept here, on the Node side, so every window and every
+ * at most once every two hours. The answer is kept here, on the Node side, so every window and every
  * reopened picker shares one check; a check or an update the settings tab runs refreshes it.
  * @module dsh-ccgui/plugin-update/notice
  */
@@ -9,10 +9,10 @@ import type { PluginUpdateStatus } from './status.ts'
 import type { PluginUpdater } from './updater.ts'
 
 /** How long a remote check answers the notice before it asks again. */
-export const NOTICE_MAX_AGE_MS = 60 * 60 * 1000
+export const NOTICE_MAX_AGE_MS = 2 * 60 * 60 * 1000
 
 export interface NoticeUpdater extends PluginUpdater {
-  /** The latest check, at most an hour old; null for an install that is not from a Git URL. */
+  /** The latest check, at most two hours old; null for an install that is not from a Git URL. */
   notice(): Promise<PluginUpdateStatus | null>
 }
 

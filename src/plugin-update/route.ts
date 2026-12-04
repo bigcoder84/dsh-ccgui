@@ -1,7 +1,7 @@
 /**
  * The plugin update routes, under `/dsh-ccgui/plugin-update`: `status` reads where the plugin's
  * checkout stands against its upstream, `update` fast-forwards and builds it, and `notice` answers
- * the model picker with a check at most an hour old. Like the
+ * the model picker with a check at most two hours old. Like the
  * other routes, every request first asks `connection` for a rejection.
  * @module dsh-ccgui/plugin-update/route
  */

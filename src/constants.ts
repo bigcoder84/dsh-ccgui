@@ -136,6 +136,6 @@ export const PLUGIN_UPDATE_OPERATIONS = {
   status: 'status',
   /** POST `{}`: fast-forward to the upstream, reinstall dependencies when they changed, and build. */
   update: 'update',
-  /** POST `{}`: a Git URL install's status, checked at most once an hour; null for other installs. */
+  /** POST `{}`: a Git URL install's status, checked at most once every two hours; null for other installs. */
   notice: 'notice',
 } as const

@@ -54,7 +54,8 @@ describe('withUpdateNotice', () => {
     expect(updater.status).not.toHaveBeenCalled()
   })
 
-  it('checks the remote once an hour at most, and again once the hour is up', async () => {
+  it('checks the remote once every two hours at most, and again once they are up', async () => {
+    expect(NOTICE_MAX_AGE_MS).toBe(2 * 60 * 60 * 1000)
     const updater = fakeUpdater()
     const time = clock()
     const notice = withUpdateNotice(updater, time.now)
