@@ -1,12 +1,14 @@
 /**
- * The picker's last block when the plugin has a newer version: what is out and where to install
- * it (the settings tab's 插件更新; a plugin cannot open the settings dialog on a section), with
- * 稍后; and, once installed there, that a restart brings it in. One row, so the picker keeps its
- * height. Only the harness's theme tokens, so it follows light, dark and the user's palette.
+ * The picker's last block when the plugin has a newer version: what is out, with 去更新, which
+ * opens the settings dialog on 插件更新 where it installs (saying where to go if the walk there
+ * fails), and 稍后; and, once installed there, that a restart brings it in. One row, so the picker
+ * keeps its height. Only the harness's theme tokens, so it follows light, dark and the user's palette.
  * @module dsh-ccgui/client/picker/update-strip
  */
 
+import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
+import { openPluginUpdateTab } from '../open-settings.ts'
 import { useStore } from '../store.ts'
 import type { UpdateNotice, UpdateNoticeView } from '../update-notice.ts'
 
@@ -14,11 +16,11 @@ const S = 'dsh-cli-picker-update'
 export const UPDATE_STRIP_CLASS = S
 
 const LATER = '稍后'
+const GO_UPDATE = '去更新'
 const GOT_IT = '知道了'
 const AVAILABLE_TITLE = '插件有新版本'
-const WHERE_TO_UPDATE = '到「设置 › CC GUI 设置 › 插件更新」更新'
-const currentLabel = (version: string | null): string =>
-  version === null ? WHERE_TO_UPDATE : `当前 ${version}，${WHERE_TO_UPDATE}`
+const WHERE_TO_UPDATE = '没能打开设置，请到「设置 › CC GUI 设置 › 插件更新」更新'
+const currentLabel = (version: string | null): string => (version === null ? '' : `当前 ${version}`)
 const updatedTitle = (version: string): string => `已更新到 ${version}`
 const RESTART_DESC = '重启 DSH 后生效'
 
@@ -39,6 +41,8 @@ export const UPDATE_STRIP_STYLES = `
 .${S}-desc { display: -webkit-box; overflow: hidden; color: var(--dsw-alias-label-tertiary); font-size: 11px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .${S}-button { flex: none; height: 24px; padding: 0 8px; border: none; border-radius: 6px; background: none; color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 12px; cursor: pointer; }
 .${S}-button:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
+.${S}-button[data-kind='primary'] { padding: 0 10px; background: ${ACCENT}; color: #fff; font-weight: 500; }
+.${S}-button[data-kind='primary']:hover { background: color-mix(in srgb, ${ACCENT} 88%, #000); color: #fff; }
 .${S}-button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, ${ACCENT}); }
 `
 
@@ -63,46 +67,77 @@ interface Shown {
   readonly title: ReactNode
   readonly desc: string
   readonly action: string
+  /** 去更新, on an offer. */
+  readonly go: boolean
   readonly tone?: 'success'
 }
 
-function shownOf(view: Exclude<UpdateNoticeView, { phase: 'hidden' }>): Shown {
+function shownOf(view: Exclude<UpdateNoticeView, { phase: 'hidden' }>, lost: boolean): Shown {
   if (view.phase === 'restart') {
-    return { icon: 'check', title: updatedTitle(view.version), desc: RESTART_DESC, action: GOT_IT, tone: 'success' }
+    const title = updatedTitle(view.version)
+    return { icon: 'check', title, desc: RESTART_DESC, action: GOT_IT, go: false, tone: 'success' }
   }
   const title = (
     <>
       {AVAILABLE_TITLE} <span className={`${S}-version`}>{view.latest}</span>
     </>
   )
-  return { icon: 'up', title, desc: currentLabel(view.current), action: LATER }
+  return { icon: 'up', title, desc: lost ? WHERE_TO_UPDATE : currentLabel(view.current), action: LATER, go: true }
+}
+
+function Button(props: { readonly label: string; readonly primary?: boolean; readonly onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`${S}-button`}
+      data-kind={props.primary === true ? 'primary' : undefined}
+      onClick={props.onClick}
+    >
+      {props.label}
+    </button>
+  )
 }
 
 /**
  * Render the strip, or nothing while there is no newer version.
  * @param props.notice - the update notice.
+ * @param props.close - closes the picker once 去更新 reached the settings tab.
+ * @param props.openSettings - walks to the settings tab; tests hand in a stand-in.
  * @returns the strip.
  */
-export function UpdateStrip({ notice }: { readonly notice: UpdateNotice }): ReactElement | null {
+export function UpdateStrip({
+  notice,
+  close,
+  openSettings = () => openPluginUpdateTab(),
+}: {
+  readonly notice: UpdateNotice
+  readonly close: () => void
+  readonly openSettings?: () => Promise<boolean>
+}): ReactElement | null {
   const view = useStore(notice)
+  const [lost, setLost] = useState(false)
   if (view.phase === 'hidden') return null
-  const shown = shownOf(view)
+  const shown = shownOf(view, lost)
+  const go = (): void => {
+    void openSettings().then((reached) => {
+      if (reached) close()
+      else setLost(true)
+    })
+  }
   return (
     <div className={S} data-tone={shown.tone} role="status" aria-live="polite">
       <Icon path={shown.icon} />
       <span className={`${S}-text`}>
         <span className={`${S}-title`}>{shown.title}</span>
-        <span className={`${S}-desc`}>{shown.desc}</span>
+        {shown.desc === '' ? null : <span className={`${S}-desc`}>{shown.desc}</span>}
       </span>
-      <button
-        type="button"
-        className={`${S}-button`}
+      <Button
+        label={shown.action}
         onClick={() => {
           notice.dismiss()
         }}
-      >
-        {shown.action}
-      </button>
+      />
+      {shown.go ? <Button label={GO_UPDATE} primary onClick={go} /> : null}
     </div>
   )
 }

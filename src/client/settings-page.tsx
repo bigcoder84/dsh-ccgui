@@ -34,7 +34,7 @@ const CLI_TAB_LABEL = 'CLI 列表'
 const COMMIT_TAB_LABEL = '提交信息'
 const USAGE_TAB_LABEL = '额度圆环'
 const FEATURES_TAB_LABEL = '界面交互'
-const UPDATE_TAB_LABEL = '插件更新'
+export const UPDATE_TAB_LABEL = '插件更新'
 const PAGE_CLASS = 'dsh-ccgui-settings'
 
 // Type sizes and colors follow the harness's own settings sections (e.g. ModelsSection): a

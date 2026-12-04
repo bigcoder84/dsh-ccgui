@@ -83,7 +83,7 @@ describe('the update notice in the picker', () => {
     expect(api.notice).toHaveBeenCalledTimes(2)
   })
 
-  it('says where to update at the bottom of the popover, with no update of its own, and passes over it on 稍后', async () => {
+  it('offers 去更新 and 稍后 at the bottom of the popover, and passes over the version on 稍后', async () => {
     const api = fakeApi()
     const notice = await checkedNotice(api)
     const h = renderPicker({ overrides: { updateNotice: notice } })
@@ -91,12 +91,12 @@ describe('the update notice in the picker', () => {
     const row = strip()
     if (row === null) throw new Error('no strip')
     expect(row.textContent).toContain('插件有新版本 1.0.8')
-    expect(row.textContent).toContain('当前 1.0.7，到「设置 › CC GUI 设置 › 插件更新」更新')
+    expect(row.textContent).toContain('当前 1.0.7')
     expect(
       within(row)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['稍后'])
+    ).toEqual(['稍后', '去更新'])
     await h.user.click(within(row).getByRole('button', { name: '稍后' }))
     expect(strip()).toBeNull()
     expect(dot()).toBeNull()

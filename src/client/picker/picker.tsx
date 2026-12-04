@@ -259,6 +259,7 @@ function Popover(props: {
   readonly anchorStyle: CSSProperties
   readonly menuId: string
   readonly dismiss: () => void
+  readonly close: () => void
 }): ReactElement {
   const { picker, injected } = props
   const { models, scale, settings, actions, locked } = picker
@@ -289,7 +290,7 @@ function Popover(props: {
       <Effort picker={picker} />
       <Hosted picker={picker} sessionId={injected.sessionId} menuId={props.menuId} dismiss={props.dismiss} />
       <Footer picker={picker} props={injected} />
-      {injected.updateNotice === undefined ? null : <UpdateStrip notice={injected.updateNotice} />}
+      {injected.updateNotice === undefined ? null : <UpdateStrip notice={injected.updateNotice} close={props.close} />}
     </div>
   )
 }
@@ -348,7 +349,7 @@ function useOpen(buttonRef: RefObject<HTMLButtonElement>, popoverRef: RefObject<
       }),
     [buttonRef],
   )
-  return { open, setOpen, dismiss }
+  return { open, setOpen, dismiss, close }
 }
 
 /** Opening loads the catalog again and reads the latest update check, which the settings tab may have refreshed. */
@@ -366,6 +367,13 @@ function triggerName({ models, labelFor }: PickerState): { name: string; label?:
   return label === undefined ? { name } : { name, label }
 }
 
+/** The anchor that ties the popover to its button, and the id other plugins' rows find the menu by. */
+function usePickerIds(): { readonly anchorStyle: CSSProperties; readonly menuId: string } {
+  const id = useId().replaceAll(':', '')
+  const anchorStyle = { '--dsh-cli-picker-anchor': `--dsh-cli-picker-${id}` } as CSSProperties
+  return { anchorStyle, menuId: `dsh-cli-picker-${id}-menu` }
+}
+
 /**
  * Render the picker's button and, while open, its popover.
  * @param props - what the slot injected.
@@ -376,10 +384,8 @@ export function CliPicker(props: PickerInjected): ReactElement {
   const rootRef = useRef<HTMLSpanElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
-  const { open, setOpen, dismiss } = useOpen(buttonRef, popoverRef)
-  const id = useId().replaceAll(':', '')
-  const anchorStyle = { '--dsh-cli-picker-anchor': `--dsh-cli-picker-${id}` } as CSSProperties
-  const menuId = `dsh-cli-picker-${id}-menu`
+  const { open, setOpen, dismiss, close } = useOpen(buttonRef, popoverRef)
+  const { anchorStyle, menuId } = usePickerIds()
   const { models, scale, settings } = picker
   const modes = settings.reply?.modes
   const shownMode = modes?.options.find((option) => option.value === (settings.reply?.pending ?? modes.current))
@@ -413,6 +419,7 @@ export function CliPicker(props: PickerInjected): ReactElement {
               anchorStyle={anchorStyle}
               menuId={menuId}
               dismiss={dismiss}
+              close={close}
             />,
             document.body,
           )
