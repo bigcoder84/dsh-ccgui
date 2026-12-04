@@ -1,0 +1,60 @@
+tests/plugin-update/notice.test.ts
+  s_b5bb97781d85dc::t_c3c73b64066868 1-111
+src/plugin-update/route.ts
+  s_b5bb97781d85dc::t_344ee98b7e61ff 2-4,12,40,54,67,105
+src/plugin-update/notice.ts
+  s_b5bb97781d85dc::t_df1b511473408c 1-72
+src/client/plugin-update-api.ts
+  s_b5bb97781d85dc::t_344ee98b7e61ff 56-57,77
+src/client/picker/update-strip.tsx
+  s_b5bb97781d85dc::t_641f54f46892d1 1-7,9-20,22-76,78-99,120,123,125-126,131,133-134,137,139,141,149,187-211
+  s_b5bb97781d85dc::t_56d808aa487fba 8,21,100-119,121-122,124,127-130,132,135-136,138,140,142-148,150-186
+src/plugin-update/index.ts
+  s_b5bb97781d85dc::t_344ee98b7e61ff 9,43-51
+src/client/picker/picker-styles.ts
+  s_b5bb97781d85dc::t_344ee98b7e61ff 18,85-86
+tests/plugin-update/route.test.ts
+  s_b5bb97781d85dc::t_344ee98b7e61ff 9-10,46,51,57,88-92
+src/client/picker/picker.tsx
+  s_b5bb97781d85dc::t_56d808aa487fba 358-359
+  s_b5bb97781d85dc::t_344ee98b7e61ff 26-27,40,70-71,76-83,292,354-357,399,403
+src/client/update-notice.ts
+  s_b5bb97781d85dc::t_eef05fd0934b6d 82,102-134,137,143-162,164-165,168,171-174,177-185,187-196
+  s_b5bb97781d85dc::t_52f1d6407bea65 1-56,61-81,83-101,135-136,138-142,163,166-167,169-170,175-176,186,197
+  s_b5bb97781d85dc::t_c20b6cc7e9814c 57-60
+src/client/index.tsx
+  s_b5bb97781d85dc::t_344ee98b7e61ff 26-28,131-132,142,213,215,223,280-284,309
+tests/client/picker-update.test.tsx
+  s_b5bb97781d85dc::t_45c541b88fd2f9 29,33,38,40-41
+  s_b5bb97781d85dc::t_9ea813c237b902 1-28,30-32,34-37,39,42-139,141-146
+  s_b5bb97781d85dc::t_13c209a6159559 140
+src/constants.ts
+  s_b5bb97781d85dc::t_344ee98b7e61ff 139-140
+src/client/picker/picker-trigger.tsx
+  s_b5bb97781d85dc::t_344ee98b7e61ff 17,21,41-42,54-59,70,91
+src/client/picker/picker-register.ts
+  s_b5bb97781d85dc::t_344ee98b7e61ff 12,55-56,106
+tests/client/plugin-update-section.test.tsx
+  s_b5bb97781d85dc::t_344ee98b7e61ff 45,168,175-176,181
+tests/client/update-notice.test.ts
+  s_b5bb97781d85dc::t_c20b6cc7e9814c 31-36,128
+  s_b5bb97781d85dc::t_b4d8f19fe07a67 1-11,14-19,21-30,37-53,56-79,81-127,129-200,203-251
+  s_b5bb97781d85dc::t_4f54674bb4236e 12-13,20,80
+  s_b5bb97781d85dc::t_35bcf38a8ae5de 54-55,201-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "2c73e27803d9ad54d31cfd93447fb2e3109c061f",
+  "prompts": {},
+  "sessions": {
+    "s_b5bb97781d85dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "671de14d-110f-41c3-bd8f-0f65e9191109",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
