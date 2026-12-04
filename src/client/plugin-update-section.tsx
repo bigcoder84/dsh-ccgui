@@ -15,18 +15,14 @@ const PAGE_CLASS = 'dsh-ccgui-settings'
 const SHORT_COMMIT = 7
 
 const INTRO =
-  '从插件所在的 Git 仓库拉取上游分支的新提交：快进合并，依赖有变化时重新安装，再构建插件。只适用于从本地 clone 目录安装的插件；从 npm 安装的请在 DSH 的「插件」页更新。'
+  '检查插件所在 Git 仓库的上游分支，有新提交时一键更新：快进合并，依赖有变化时重新安装，再构建插件。只适用于从本地 clone 目录安装的插件。'
 const CHECKING = '正在检查更新…'
+const CHECK_FAILED = '检查失败'
 const UPDATING = '正在拉取、安装依赖并构建，可能需要一两分钟…'
 const CHECK = '检查更新'
 const UPDATE = '更新'
-const STATE_LABELS: Readonly<Record<PluginUpdateStatus['state'], string>> = {
-  'up-to-date': '已是最新',
-  available: '有新提交',
-  blocked: '无法更新',
-  error: '检查失败',
-  unsupported: '不支持',
-}
+const IN_STEP = '和上游一致'
+const AVAILABLE_DESC = '更新会快进合并到上游，依赖有变化时重新安装，再构建插件。'
 const BLOCKED_REASONS: Readonly<Record<NonNullable<PluginUpdateStatus['blocked']>, string>> = {
   detached: '插件目录的 HEAD 不在分支上，请先切回一个分支。',
   'no-upstream': '当前分支没有设置上游分支（git branch -u），不知道从哪里更新。',
@@ -35,30 +31,56 @@ const BLOCKED_REASONS: Readonly<Record<NonNullable<PluginUpdateStatus['blocked']
 }
 const UNSUPPORTED =
   '插件目录不是 Git 仓库的根目录，多半是从 npm 或 Git 链接安装的，请在 DSH 的「插件」页更新；想用这里更新，请改为从本地 clone 目录安装。'
-const behindLabel = (count: number, shown: number): string =>
-  count > shown
-    ? `上游有 ${String(count)} 个新提交（显示最近 ${String(shown)} 个）：`
-    : `上游有 ${String(count)} 个新提交：`
+const aheadLabel = (count: number): string => `本地比上游多 ${String(count)} 个提交，不需要更新`
+const behindTitle = (count: number): string => `有 ${String(count)} 个新提交`
+const commitsTitle = (count: number, shown: number): string =>
+  count > shown ? `上游的新提交（最近 ${String(shown)} 个，共 ${String(count)} 个）` : '上游的新提交'
+const checkedLabel = (iso: string): string => {
+  const time = new Date(iso)
+  if (Number.isNaN(time.getTime())) return ''
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `检查于 ${pad(time.getHours())}:${pad(time.getMinutes())}`
+}
 const updatedLabel = (to: string): string =>
   `已更新到 ${to}。DSH 发现插件文件变化后会自动重新加载；如果界面没有变化，请重启 DSH。`
 const reloadLabel = (disk: string, running: string): string =>
   `插件目录已在 ${disk}，正在运行的还是 ${running}，重启 DSH 后生效。`
 
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+const HAIRLINE = '0.5px solid var(--dsw-alias-border-l2)'
+
+// One card, like the rows of the neighbouring tabs: the state and its actions on top, the facts
+// below a hairline, and the new commits in a block of their own.
 export const PLUGIN_UPDATE_STYLES = `
 .${SECTION_CLASS} { display: flex; flex-direction: column; gap: 12px; }
-.${SECTION_CLASS}-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13px; line-height: 20px; }
-.${SECTION_CLASS}-facts dt { color: var(--dsw-alias-label-secondary); }
-.${SECTION_CLASS}-facts dd { margin: 0; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
-.${SECTION_CLASS}-badge { align-self: flex-start; padding: 1px 8px; border-radius: 6px; border: 0.5px solid var(--dsw-alias-border-l2); font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
-.${SECTION_CLASS}-badge[data-state="available"] { color: var(--dsw-alias-state-warning-primary, #e5a03a); border-color: currentColor; }
-.${SECTION_CLASS}-badge[data-state="up-to-date"] { color: var(--dsw-alias-state-success-primary, #2da44e); border-color: currentColor; }
-.${SECTION_CLASS}-hint { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
-.${SECTION_CLASS}-warn { color: var(--dsw-alias-state-warning-primary, #e5a03a); font-size: 12px; line-height: 18px; white-space: pre-wrap; }
-.${SECTION_CLASS}-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 18px; white-space: pre-wrap; }
-.${SECTION_CLASS}-ok { color: var(--dsw-alias-state-success-primary); font-size: 12px; line-height: 18px; }
-.${SECTION_CLASS}-commits { margin: 0; padding-left: 18px; font-size: 12px; line-height: 20px; color: var(--dsw-alias-label-primary); }
-.${SECTION_CLASS}-commits code { margin-right: 8px; color: var(--dsw-alias-label-secondary); }
-.${SECTION_CLASS}-actions { display: flex; align-items: center; gap: 8px; }
+.${SECTION_CLASS} .${PAGE_CLASS}-intro { margin: 0; }
+.${SECTION_CLASS}-card { border: ${HAIRLINE}; border-radius: 12px; overflow: hidden; }
+.${SECTION_CLASS}-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.${SECTION_CLASS}-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary)); }
+.${SECTION_CLASS}-dot[data-tone="ok"] { background: var(--dsw-alias-state-success-primary, #2da44e); }
+.${SECTION_CLASS}-dot[data-tone="warn"] { background: var(--dsw-alias-state-warning-primary, #e5a03a); }
+.${SECTION_CLASS}-dot[data-tone="error"] { background: var(--dsw-alias-state-error-primary, #d1242f); }
+.${SECTION_CLASS}-summary { flex: 1; min-width: 0; }
+.${SECTION_CLASS}-title { color: var(--dsw-alias-label-primary); font-size: 13px; font-weight: 500; line-height: 20px; }
+.${SECTION_CLASS}-desc { margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.${SECTION_CLASS}-desc[data-tone="warn"] { color: var(--dsw-alias-state-warning-primary, #e5a03a); }
+.${SECTION_CLASS}-desc[data-tone="error"] { color: var(--dsw-alias-state-error-primary); }
+.${SECTION_CLASS}-actions { display: flex; flex: none; align-items: center; gap: 8px; }
+.${SECTION_CLASS}-facts { margin: 0; padding: 6px 16px; border-top: ${HAIRLINE}; }
+.${SECTION_CLASS}-fact { display: flex; align-items: baseline; gap: 16px; padding: 5px 0; font-size: 12px; line-height: 18px; }
+.${SECTION_CLASS}-fact dt { flex: none; width: 56px; color: var(--dsw-alias-label-secondary); }
+.${SECTION_CLASS}-fact dd { margin: 0; min-width: 0; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${SECTION_CLASS}-hash { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--dsw-alias-bg-secondary, rgba(127, 127, 127, 0.12)); color: var(--dsw-alias-label-secondary); font-family: ${MONO}; font-size: 11px; }
+.${SECTION_CLASS}-commits { padding: 10px 16px 12px; border-top: ${HAIRLINE}; }
+.${SECTION_CLASS}-commits h4 { margin: 0 0 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 400; line-height: 18px; }
+.${SECTION_CLASS}-commits ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.${SECTION_CLASS}-commits li { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--dsw-alias-label-primary); font-size: 12px; line-height: 18px; }
+.${SECTION_CLASS}-commits li .${SECTION_CLASS}-hash { flex: none; margin-left: 0; }
+.${SECTION_CLASS}-commits li span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.${SECTION_CLASS}-note { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; white-space: pre-wrap; }
+.${SECTION_CLASS}-note[data-tone="ok"] { color: var(--dsw-alias-state-success-primary); }
+.${SECTION_CLASS}-note[data-tone="warn"] { color: var(--dsw-alias-state-warning-primary, #e5a03a); }
+.${SECTION_CLASS}-note[data-tone="error"] { color: var(--dsw-alias-state-error-primary); }
 `
 
 /**
@@ -72,11 +94,37 @@ export function revisionLabel(revision: UpdateRevision | null | undefined): stri
   return version ?? commit ?? '—'
 }
 
-/** The one line saying why the plugin cannot update, or undefined. */
-function reasonOf(status: PluginUpdateStatus): string | undefined {
-  if (status.state === 'unsupported') return UNSUPPORTED
-  if (status.state === 'error') return status.message
-  return status.state === 'blocked' && status.blocked !== undefined ? BLOCKED_REASONS[status.blocked] : undefined
+type Tone = 'ok' | 'warn' | 'error' | 'idle'
+
+/** The card's head: a colored dot, a one-line verdict and what it means. */
+interface Summary {
+  readonly tone: Tone
+  readonly title: string
+  readonly desc?: string | undefined
+  /** Colors the description too: a reason not to update, or a failed check. */
+  readonly loud?: boolean
+}
+
+/** What the head says for a status. */
+function summaryOf(status: PluginUpdateStatus): Summary {
+  const ahead = status.latest?.ahead ?? 0
+  switch (status.state) {
+    case 'up-to-date':
+      return { tone: 'ok', title: '已是最新', desc: ahead > 0 ? aheadLabel(ahead) : IN_STEP }
+    case 'available':
+      return { tone: 'warn', title: behindTitle(status.latest?.behind ?? 0), desc: AVAILABLE_DESC }
+    case 'blocked':
+      return {
+        tone: 'warn',
+        title: '暂时不能更新',
+        desc: status.blocked ? BLOCKED_REASONS[status.blocked] : undefined,
+        loud: true,
+      }
+    case 'error':
+      return { tone: 'error', title: CHECK_FAILED, desc: status.message, loud: true }
+    default:
+      return { tone: 'idle', title: '不支持在这里更新', desc: UNSUPPORTED }
+  }
 }
 
 type Notice = { readonly tone: 'ok' | 'warn' | 'error'; readonly text: string } | undefined
@@ -84,8 +132,73 @@ type Notice = { readonly tone: 'ok' | 'warn' | 'error'; readonly text: string } 
 function NoticeLine({ notice }: { readonly notice: Notice }): ReactElement | null {
   if (notice === undefined) return null
   return (
-    <div className={`${SECTION_CLASS}-${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
+    <div
+      className={`${SECTION_CLASS}-note`}
+      data-tone={notice.tone}
+      role={notice.tone === 'error' ? 'alert' : 'status'}
+    >
       {notice.text}
+    </div>
+  )
+}
+
+function Head({
+  summary,
+  checkedAt,
+  children,
+}: {
+  readonly summary: Summary
+  readonly checkedAt?: string | undefined
+  readonly children?: ReactElement | null
+}): ReactElement {
+  const checked = checkedAt === undefined ? '' : checkedLabel(checkedAt)
+  const desc = [summary.desc, checked].filter((part) => part !== undefined && part !== '').join(' · ')
+  return (
+    <div className={`${SECTION_CLASS}-head`}>
+      <span className={`${SECTION_CLASS}-dot`} data-tone={summary.tone} aria-hidden="true" />
+      <div className={`${SECTION_CLASS}-summary`}>
+        <div className={`${SECTION_CLASS}-title`} role="status">
+          {summary.title}
+        </div>
+        {desc === '' ? null : (
+          <div
+            className={`${SECTION_CLASS}-desc`}
+            data-tone={summary.loud === true ? summary.tone : undefined}
+            role={summary.tone === 'error' ? 'alert' : undefined}
+          >
+            {desc}
+          </div>
+        )}
+      </div>
+      {children ?? null}
+    </div>
+  )
+}
+
+function Revision({ revision }: { readonly revision: UpdateRevision }): ReactElement {
+  return (
+    <>
+      {revision.version ?? '—'}
+      {revision.commit === null ? null : (
+        <code className={`${SECTION_CLASS}-hash`}>{revision.commit.slice(0, SHORT_COMMIT)}</code>
+      )}
+    </>
+  )
+}
+
+function Fact({
+  label,
+  title,
+  children,
+}: {
+  readonly label: string
+  readonly title?: string
+  readonly children: ReactElement | string
+}): ReactElement {
+  return (
+    <div className={`${SECTION_CLASS}-fact`}>
+      <dt>{label}</dt>
+      <dd title={title}>{children}</dd>
     </div>
   )
 }
@@ -95,21 +208,17 @@ function Facts({ status }: { readonly status: PluginUpdateStatus }): ReactElemen
     status.branch === undefined ? undefined : `${status.branch}${status.upstream ? ` → ${status.upstream}` : ''}`
   return (
     <dl className={`${SECTION_CLASS}-facts`}>
-      <dt>插件目录</dt>
-      <dd>{status.dir}</dd>
-      {branch === undefined ? null : (
-        <>
-          <dt>分支</dt>
-          <dd>{branch}</dd>
-        </>
-      )}
-      <dt>当前版本</dt>
-      <dd>{revisionLabel(status.installed)}</dd>
+      <Fact label="插件目录" title={status.dir}>
+        {status.dir}
+      </Fact>
+      {branch === undefined ? null : <Fact label="分支">{branch}</Fact>}
+      <Fact label="当前版本">
+        <Revision revision={status.installed} />
+      </Fact>
       {status.latest === null ? null : (
-        <>
-          <dt>上游版本</dt>
-          <dd>{revisionLabel(status.latest)}</dd>
-        </>
+        <Fact label="上游版本">
+          <Revision revision={status.latest} />
+        </Fact>
       )}
     </dl>
   )
@@ -119,13 +228,13 @@ function Commits({ status }: { readonly status: PluginUpdateStatus }): ReactElem
   const behind = status.latest?.behind ?? 0
   if (behind === 0 || status.commits.length === 0) return null
   return (
-    <div>
-      <div className={`${SECTION_CLASS}-hint`}>{behindLabel(behind, status.commits.length)}</div>
-      <ul className={`${SECTION_CLASS}-commits`}>
+    <div className={`${SECTION_CLASS}-commits`}>
+      <h4>{commitsTitle(behind, status.commits.length)}</h4>
+      <ul>
         {status.commits.map((item) => (
           <li key={item.commit}>
-            <code>{item.commit.slice(0, SHORT_COMMIT)}</code>
-            {item.subject}
+            <code className={`${SECTION_CLASS}-hash`}>{item.commit.slice(0, SHORT_COMMIT)}</code>
+            <span title={item.subject}>{item.subject}</span>
           </li>
         ))}
       </ul>
@@ -199,22 +308,45 @@ function Actions({
   check,
   update,
 }: {
-  readonly status: PluginUpdateStatus
+  readonly status: PluginUpdateStatus | undefined
   readonly pending: Pending
   readonly check: () => void
   readonly update: () => void
 }): ReactElement | null {
-  if (status.state === 'unsupported') return null
+  if (status?.state === 'unsupported') return null
   return (
     <div className={`${SECTION_CLASS}-actions`}>
       <Button variant="outline" size="sm" disabled={pending !== undefined} onClick={check}>
-        {pending === 'check' ? CHECKING : CHECK}
+        {pending === 'check' && status !== undefined ? CHECKING : CHECK}
       </Button>
-      {status.state === 'available' ? (
+      {status?.state === 'available' ? (
         <Button variant="primary" size="sm" disabled={pending !== undefined} onClick={update}>
           {UPDATE}
         </Button>
       ) : null}
+    </div>
+  )
+}
+
+/** Before the first answer: checking, or why the first check failed with a way to try again. */
+function FirstCheck({
+  notice,
+  pending,
+  check,
+}: {
+  readonly notice: Notice
+  readonly pending: Pending
+  readonly check: () => void
+}): ReactElement {
+  const summary: Summary =
+    notice === undefined
+      ? { tone: 'idle', title: CHECKING }
+      : { tone: 'error', title: CHECK_FAILED, desc: notice.text, loud: true }
+  return (
+    <div className={`${SECTION_CLASS}-card`}>
+      <Head summary={summary}>
+        {notice === undefined ? null : <Actions status={undefined} pending={pending} check={check} update={check} />}
+      </Head>
     </div>
   )
 }
@@ -225,40 +357,22 @@ function Actions({
  */
 export function PluginUpdateSection({ api }: { readonly api: PluginUpdateApi }): ReactElement {
   const { status, pending, notice, check, update } = usePluginUpdate(api)
-  if (status === undefined) {
-    return (
-      <section className={SECTION_CLASS}>
-        <p className={`${PAGE_CLASS}-intro`}>{INTRO}</p>
-        {notice === undefined ? (
-          <div className={`${SECTION_CLASS}-hint`}>{CHECKING}</div>
-        ) : (
-          <>
-            <NoticeLine notice={notice} />
-            <div className={`${SECTION_CLASS}-actions`}>
-              <Button variant="outline" size="sm" disabled={pending !== undefined} onClick={check}>
-                {CHECK}
-              </Button>
-            </div>
-          </>
-        )}
-      </section>
-    )
-  }
-  const reason = reasonOf(status)
   return (
     <section className={SECTION_CLASS}>
       <p className={`${PAGE_CLASS}-intro`}>{INTRO}</p>
-      <Facts status={status} />
-      <span className={`${SECTION_CLASS}-badge`} data-state={status.state} role="status">
-        {STATE_LABELS[status.state]}
-      </span>
-      {reason === undefined ? null : (
-        <div className={`${SECTION_CLASS}-${status.state === 'error' ? 'error' : 'warn'}`}>{reason}</div>
+      {status === undefined ? (
+        <FirstCheck notice={notice} pending={pending} check={check} />
+      ) : (
+        <div className={`${SECTION_CLASS}-card`}>
+          <Head summary={summaryOf(status)} checkedAt={status.checkedAt}>
+            <Actions status={status} pending={pending} check={check} update={update} />
+          </Head>
+          <Facts status={status} />
+          <Commits status={status} />
+        </div>
       )}
-      <Commits status={status} />
-      <Actions status={status} pending={pending} check={check} update={update} />
-      {pending === 'update' ? <div className={`${SECTION_CLASS}-hint`}>{UPDATING}</div> : null}
-      <NoticeLine notice={notice} />
+      {pending === 'update' ? <div className={`${SECTION_CLASS}-note`}>{UPDATING}</div> : null}
+      {status === undefined ? null : <NoticeLine notice={notice} />}
     </section>
   )
 }

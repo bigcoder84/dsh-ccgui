@@ -61,9 +61,17 @@ describe('PluginUpdateSection', () => {
     expect(await screen.findByText('已是最新')).toBeDefined()
     expect(screen.getByText('/work/dsh-ccgui')).toBeDefined()
     expect(screen.getByText('main → origin/main')).toBeDefined()
-    expect(screen.getAllByText('1.0.6 (aaaaaaa)')).toHaveLength(2)
+    expect(screen.getByText(/^和上游一致 · 检查于 \d{2}:\d{2}$/)).toBeDefined()
+    expect(screen.getAllByText('aaaaaaa')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: '更新' })).toBeNull()
     expect(api.status).toHaveBeenCalledWith(true)
+  })
+
+  it('says a checkout ahead of its upstream needs no update', async () => {
+    const ahead: PluginUpdateStatus = { ...UP_TO_DATE, latest: { version: '1.0.6', commit: NEW, behind: 0, ahead: 5 } }
+    render(<PluginUpdateSection api={fakeApi({ status: vi.fn(async () => ahead) })} />)
+    expect(await screen.findByText(/^本地比上游多 5 个提交，不需要更新/)).toBeDefined()
+    expect(screen.queryByRole('button', { name: '更新' })).toBeNull()
   })
 
   it('lists the new commits and updates on click', async () => {
@@ -75,7 +83,8 @@ describe('PluginUpdateSection', () => {
     }
     const api = fakeApi({ status: vi.fn(async () => AVAILABLE), update: vi.fn(async () => updated) })
     render(<PluginUpdateSection api={api} />)
-    expect(await screen.findByText('上游有 25 个新提交（显示最近 1 个）：')).toBeDefined()
+    expect(await screen.findByText('有 25 个新提交')).toBeDefined()
+    expect(screen.getByText('上游的新提交（最近 1 个，共 25 个）')).toBeDefined()
     expect(screen.getByText('feat: something new')).toBeDefined()
     await userEvent.click(screen.getByRole('button', { name: '更新' }))
     expect(await screen.findByText(/已更新到 1\.0\.7 \(bbbbbbb\)/)).toBeDefined()
@@ -85,12 +94,17 @@ describe('PluginUpdateSection', () => {
   it('says why it cannot update', async () => {
     const blocked: PluginUpdateStatus = { ...AVAILABLE, state: 'blocked', blocked: 'dirty' }
     render(<PluginUpdateSection api={fakeApi({ status: vi.fn(async () => blocked) })} />)
-    expect(await screen.findByText('插件目录有未提交的改动，为免覆盖，请先提交或暂存。')).toBeDefined()
+    expect(await screen.findByText('暂时不能更新')).toBeDefined()
+    expect(screen.getByText(/^插件目录有未提交的改动，为免覆盖，请先提交或暂存。/)).toBeDefined()
     expect(screen.queryByRole('button', { name: '更新' })).toBeNull()
     cleanup()
     const failed: PluginUpdateStatus = { ...UP_TO_DATE, state: 'error', message: '拉取远端失败：timeout', latest: null }
     render(<PluginUpdateSection api={fakeApi({ status: vi.fn(async () => failed) })} />)
-    expect(await screen.findByText('拉取远端失败：timeout')).toBeDefined()
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      expect.stringMatching(/^拉取远端失败：timeout · /),
+    )
+    expect(screen.getByText('检查失败')).toBeDefined()
   })
 
   it('offers no buttons for an install that is not a checkout', async () => {
