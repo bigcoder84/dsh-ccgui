@@ -1,0 +1,19 @@
+tests/plugin-update/updater.test.ts
+  s_31b8b275e1e570::t_61d4c5fe1a58f4 23-28,104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "246b7c6cede76d4ae9b405ac7795f8308597b04d",
+  "prompts": {},
+  "sessions": {
+    "s_31b8b275e1e570": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "336db7bd-fbbf-4f7d-95cd-f5cf6da117ab",
+        "model": "unknown"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
