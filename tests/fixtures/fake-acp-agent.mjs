@@ -8,6 +8,9 @@
 //   BACKGROUND <ms>  start a background task, end the turn, and after <ms> finish the task
 //                  and run a follow-up turn of its own, as the Claude adapter does. Task
 //                  updates go out only to a client that asked for `asyncTasks`.
+//   SUBAGENT <ms>  run a subagent as claude-agent-acp reports one: its own call stays pending
+//                  while two commands it makes, <ms> apart, name it as their parent, then it
+//                  hands back a report
 //   CRASH          exit with code 3
 //   WHICH MODEL    report the selected model
 //   WHICH SPEED    report whether fast mode is on, as the turn would run
@@ -251,6 +254,68 @@ function background(sessionId, delay) {
   return 'end_turn'
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** One command of a subagent, finishing <ms> after it starts. */
+async function subagentStep(sessionId, parentToolUseId, command, ms) {
+  const toolCallId = `tool-${nextToolId++}`
+  update(sessionId, {
+    _meta: { claudeCode: { toolName: 'Bash', parentToolUseId } },
+    sessionUpdate: 'tool_call',
+    toolCallId,
+    title: command,
+    kind: 'execute',
+    status: 'pending',
+    rawInput: { command },
+  })
+  await sleep(ms)
+  update(sessionId, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId,
+    status: 'completed',
+    content: [{ type: 'content', content: { type: 'text', text: `${command} ok` } }],
+  })
+}
+
+async function subagent(sessionId, ms) {
+  const agentId = `tool-${nextToolId++}`
+  update(sessionId, {
+    _meta: { claudeCode: { toolName: 'Agent' }, jetbrains: { air: { version: 1, subagent: true } } },
+    sessionUpdate: 'tool_call',
+    toolCallId: agentId,
+    title: 'Task',
+    kind: 'think',
+    status: 'pending',
+  })
+  update(sessionId, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: agentId,
+    title: 'Run checks',
+    rawInput: { description: 'Run checks', subagent_type: 'general-purpose', prompt: 'run the checks' },
+  })
+  await subagentStep(sessionId, agentId, 'npm test', ms)
+  await subagentStep(sessionId, agentId, 'npm run lint', ms)
+  const handbackId = `tool-${nextToolId++}`
+  update(sessionId, {
+    _meta: { claudeCode: { toolName: 'SubagentHandback', parentToolUseId: agentId } },
+    sessionUpdate: 'tool_call',
+    toolCallId: handbackId,
+    title: 'SubagentHandback',
+    kind: 'other',
+    status: 'pending',
+    rawInput: { message: 'fake checks all pass' },
+  })
+  update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: handbackId, status: 'completed' })
+  update(sessionId, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: agentId,
+    status: 'completed',
+    content: [{ type: 'content', content: { type: 'text', text: 'The report was delivered to you.' } }],
+  })
+  say(sessionId, 'subagent says all checks pass')
+  return 'end_turn'
+}
+
 function stopTask(id, { sessionId, asyncTaskId }) {
   const stop = tasks.get(asyncTaskId)
   stop?.()
@@ -300,6 +365,8 @@ function runPrompt(sessionId, text) {
       return hang(sessionId)
     case 'BACKGROUND':
       return background(sessionId, Number(argument ?? 50))
+    case 'SUBAGENT':
+      return subagent(sessionId, Number(argument ?? 50))
     case 'CRASH':
       return process.exit(3)
     default:

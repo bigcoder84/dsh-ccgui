@@ -36,6 +36,7 @@ import type { ReplayFields } from './session/outcomes.ts'
 import { CANCELLED, PermissionQueue } from './session/permission-queue.ts'
 import type { PtcWrap } from './session/ptc-call.ts'
 import { readStep } from './session/read-step.ts'
+import { SubagentLog } from './session/subagents.ts'
 import { startHint } from './session/start-hint.ts'
 import { ToolMirror } from './session/tool-mirror.ts'
 import { TurnQueue } from './session/turn-queue.ts'
@@ -76,6 +77,7 @@ export class CliSession {
   private owesInput = false
   private readonly readings = new UsageReadings()
   private readonly background: BackgroundWork
+  private readonly subagents = new SubagentLog()
 
   constructor(private readonly options: CliSessionOptions) {
     this.label = options.label
@@ -87,6 +89,9 @@ export class CliSession {
       settleMs: options.toolSettleMs ?? DEFAULT_TOOL_SETTLE_MS,
       onReady: (acpId) => {
         this.events.push({ type: 'tool-ready', acpId })
+      },
+      onRecord: (record, parent) => {
+        this.subagents.observe(record, parent)
       },
     })
     this.turns = new TurnQueue({
@@ -100,6 +105,7 @@ export class CliSession {
       },
       onEnd: (event, report) => {
         this.tools.failOpen()
+        this.subagents.settleOpen()
         this.permissions.cancelAll()
         this.settings.releaseEfforts()
         if (event.type === 'turn-end') this.readings.addTurn(event.usage)
@@ -148,9 +154,17 @@ export class CliSession {
     return this.readings.tokenUsage
   }
 
-  /** The CLI's background work, oldest first; empty for a CLI that reports none. */
+  /** The CLI's background work and subagents, each oldest first; empty for a CLI that reports none. */
   get backgroundTasks(): readonly BackgroundTask[] {
-    return this.background.list
+    return [...this.background.list, ...this.subagents.list]
+  }
+
+  /**
+   * How many background tasks run, for the session list. Subagents are left out: they run
+   * within a turn, which the session list already shows.
+   */
+  get runningBackgroundCount(): number {
+    return this.background.list.filter((task) => task.state === 'running').length
   }
 
   /**
@@ -485,6 +499,8 @@ export class CliSession {
    */
   private rejectSkippedMirrors(): void {
     for (const acpId of this.tools.skippedMirrors()) {
+      // A skipped subagent card also leaves its subagent's questions with nobody to answer them.
+      for (const child of this.tools.childrenOf(acpId)) this.permissions.rejectFor(child.acpId)
       this.permissions.rejectFor(acpId)
       this.tools.forget(acpId)
     }

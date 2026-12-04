@@ -709,6 +709,26 @@ await scenario('background stop: the bar stops a task, and the CLI does not foll
   if (turnEnds('BACKGROUND 60000').length !== 1) throw new Error('the CLI followed up a stopped task')
 })
 
+// A subagent's commands run inside its own call. The conversation shows that call as one
+// card whose result lists the steps, and the bar above the input follows the subagent live.
+await scenario('subagent: one card for the subagent, its progress above the input', async () => {
+  await newCliSession(FAKE)
+  await send('SUBAGENT 2500')
+  await until(async () => (await barText()).includes('子代理'), 'task bar shows the subagent')
+  await until(async () => (await barText()).includes('npm test'), 'task bar shows the step')
+  await shot('subagent-running')
+  await untilText('subagent says all checks pass', 30_000)
+  await idle('SUBAGENT 2500')
+  const calls = sessionEvents('SUBAGENT 2500').filter((event) => event.type === 'tool/call')
+  if (calls.length !== 1) throw new Error(`tool calls: ${calls.length}`)
+  const results = sessionEvents('SUBAGENT 2500').filter((event) => event.type === 'tool/result')
+  const shown = JSON.stringify(results.map((event) => event.data))
+  if (!shown.includes('npm run lint') || !shown.includes('fake checks all pass'))
+    throw new Error(`subagent result: ${shown.slice(0, 400)}`)
+  await until(async () => (await barText()).includes('已结束'), 'task bar shows the subagent ended')
+  await shot('subagent-finished')
+})
+
 await scenario('not installed: choosing a CLI that is missing explains what is wrong', async () => {
   await newCliSession('Missing CLI')
   await send('anyone there')

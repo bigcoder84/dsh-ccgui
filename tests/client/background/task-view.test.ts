@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  currentStep,
   ENDED_VISIBLE_MS,
   formatElapsed,
   headline,
@@ -54,5 +55,25 @@ describe('task view', () => {
     )
     expect(headline([task({ id: 'c', state: 'failed' })])).toBe('后台任务 · 1 个已结束')
     expect(headline([task({ id: 'a' })])).toBe('后台任务 · 1 个运行中')
+  })
+
+  it('words a subagent with how far it got, even when it failed', () => {
+    const subagent = task({ id: 's', taskType: 'subagent', summary: '3 步', startedAt: 1000 })
+    expect(statusText(subagent, 21_000)).toBe('运行中 · 3 步 · 20s')
+    expect(statusText({ ...subagent, state: 'failed', endedAt: 6000 }, 99_000)).toBe('失败 · 3 步 · 5s')
+    expect(statusText(task({ id: 's', taskType: 'subagent', startedAt: 1000 }), 21_000)).toBe('运行中 · 20s')
+  })
+
+  it('shows the step a running subagent is on, and nothing for other work', () => {
+    const subagent = task({ id: 's', taskType: 'subagent', description: 'npm test' })
+    expect(currentStep(subagent)).toBe('npm test')
+    expect(currentStep({ ...subagent, state: 'completed' })).toBeUndefined()
+    expect(currentStep(task({ id: 'b', description: 'npm run build' }))).toBeUndefined()
+  })
+
+  it('heads the bar with what it shows', () => {
+    const subagent = task({ id: 's', taskType: 'subagent' })
+    expect(headline([subagent])).toBe('子代理 · 1 个运行中')
+    expect(headline([subagent, task({ id: 'b' })])).toBe('后台任务与子代理 · 2 个运行中')
   })
 })

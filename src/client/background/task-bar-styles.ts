@@ -15,6 +15,7 @@ export const TASK_BAR_CLASSES = {
   list: 'dsh-cli-tasks-list',
   row: 'dsh-cli-tasks-row',
   name: 'dsh-cli-tasks-name',
+  step: 'dsh-cli-tasks-step',
   status: 'dsh-cli-tasks-status',
   stop: 'dsh-cli-tasks-stop',
   icon: 'dsh-cli-tasks-icon',
@@ -98,6 +99,7 @@ export const TASK_BAR_STYLES = `
 .${C.list} { margin: 0; padding: 0 4px; list-style: none; max-height: 132px; overflow-y: auto; }
 .${C.row} { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 0 8px; border-radius: var(--dsw-radius-sm); }
 .${C.name} { flex: 1; min-width: 0; overflow: hidden; color: var(--dsw-alias-label-primary); text-overflow: ellipsis; white-space: nowrap; }
+.${C.step} { flex: 0 1 auto; max-width: 40%; min-width: 0; overflow: hidden; color: var(--dsw-alias-label-tertiary); font-family: var(--dsw-font-mono, ui-monospace, monospace); text-overflow: ellipsis; white-space: nowrap; }
 .${C.status} { flex: none; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .${C.stop} {
   flex: none;

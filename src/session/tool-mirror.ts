@@ -19,6 +19,8 @@ export interface ToolMirrorOptions {
   readonly settleMs: number
   /** Told once per call when the harness should receive it as a tool call. */
   readonly onReady: (acpId: string) => void
+  /** Told every call's latest state, with the live call of the subagent that made it. */
+  readonly onRecord?: (record: ToolRecord, parent: ToolRecord | undefined) => void
 }
 
 /** Tool-call bookkeeping for one CLI session. */
@@ -74,13 +76,38 @@ export class ToolMirror {
   }
 
   apply(update: ToolCallUpdate, permission: boolean): void {
-    const merged = mergeToolUpdate(this.tools.get(update.toolCallId), update, this.options.mintCallId)
-    const record = permission ? { ...merged, permissionRequested: true } : merged
+    const previous = this.tools.get(update.toolCallId)
+    const merged = mergeToolUpdate(previous, update, this.options.mintCallId)
+    const { record, parent } = this.joined(previous, permission ? { ...merged, permissionRequested: true } : merged)
     this.tools = new Map([...this.tools, [record.acpId, record]])
     this.callIds = new Map([...this.callIds, [record.callId, record.acpId]])
-    if (isReadyToPublish(record)) this.publish(record.acpId)
+    // A subagent's calls show in its own card, which waits for the subagent and answers its
+    // questions meanwhile. The CLI leaves that call pending until the subagent ends, so the
+    // card goes out with the first sign of work.
+    if (parent !== undefined) this.publish(parent.acpId)
+    else if (isReadyToPublish(record)) this.publish(record.acpId)
     else this.publishOnceQuiet(record)
+    this.options.onRecord?.(record, parent)
     this.notifyChange()
+  }
+
+  /**
+   * A call joins its subagent's card when it first shows up, and stays with it after. A
+   * subagent sent to the background ends its own call at once, so a call it makes later has
+   * no card to join and shows on its own.
+   */
+  private joined(previous: ToolRecord | undefined, record: ToolRecord): { record: ToolRecord; parent?: ToolRecord } {
+    if (record.parentId === undefined) return { record }
+    const parent = this.tools.get(record.parentId)
+    if (previous?.parentId !== undefined) return parent === undefined ? { record } : { record, parent }
+    if (parent !== undefined && !isFinished(parent)) return { record, parent }
+    const { parentId: _detached, ...own } = record
+    return { record: own }
+  }
+
+  /** @returns the calls made by the subagent that `acpId` runs, oldest first. */
+  childrenOf(acpId: string): readonly ToolRecord[] {
+    return [...this.tools.values()].filter((record) => record.parentId === acpId)
   }
 
   /**
@@ -101,15 +128,17 @@ export class ToolMirror {
     }
   }
 
+  /** Forgets the call together with the calls of its subagent, which only its card showed. */
   forget(acpId: string): void {
-    this.stopSettling(acpId)
-    const callId = this.tools.get(acpId)?.callId
-    this.tools = new Map([...this.tools].filter(([id]) => id !== acpId))
-    this.callIds = new Map([...this.callIds].filter(([id]) => id !== callId))
-    this.published = new Set([...this.published].filter((id) => id !== acpId))
-    this.handedOff = new Set([...this.handedOff].filter((id) => id !== acpId))
-    this.mirrors = new Set([...this.mirrors].filter((id) => id !== acpId))
-    this.claimed = new Set([...this.claimed, acpId])
+    const gone = new Set([acpId, ...this.childrenOf(acpId).map((child) => child.acpId)])
+    for (const id of gone) this.stopSettling(id)
+    const callIds = new Set([...gone].map((id) => this.tools.get(id)?.callId))
+    this.tools = new Map([...this.tools].filter(([id]) => !gone.has(id)))
+    this.callIds = new Map([...this.callIds].filter(([callId]) => !callIds.has(callId)))
+    this.published = new Set([...this.published].filter((id) => !gone.has(id)))
+    this.handedOff = new Set([...this.handedOff].filter((id) => !gone.has(id)))
+    this.mirrors = new Set([...this.mirrors].filter((id) => !gone.has(id)))
+    this.claimed = new Set([...this.claimed, ...gone])
   }
 
   /** @returns a promise that settles at the next change to any call. */

@@ -65,6 +65,7 @@ describe('CliSession background work', () => {
   it('lists the background tasks the CLI reports', async () => {
     const { fake, session } = await afterFirstTurn()
     expect(session.backgroundTasks.map(({ id, state }) => ({ id, state }))).toEqual([{ id: 'b1', state: 'running' }])
+    expect(session.runningBackgroundCount).toBe(1)
     fake.asyncTask(ended('b1', 'failed'))
     expect(session.backgroundTasks[0]?.state).toBe('failed')
   })

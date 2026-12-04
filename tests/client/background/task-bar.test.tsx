@@ -86,6 +86,24 @@ describe('CliTaskBar', () => {
     expect(screen.queryByRole('button', { name: /^停止/ })).toBeNull()
   })
 
+  it('shows the step a subagent is on, and no stop button for it', async () => {
+    bar({
+      tasks: [
+        task({
+          id: 'agent',
+          name: '子代理：Run checks',
+          taskType: 'subagent',
+          canStop: false,
+          description: 'npm test',
+        }),
+      ],
+    })
+    const region = await screen.findByRole('region', { name: '后台任务' })
+    expect(region.textContent).toContain('子代理 · 1 个运行中')
+    expect(screen.getByText('npm test').getAttribute('title')).toBe('npm test')
+    expect(screen.queryByRole('button', { name: /^停止/ })).toBeNull()
+  })
+
   it('shows nothing with nothing to show', async () => {
     const { list } = bar({
       tasks: [task({ id: 'turn', taskType: 'turn' }), task({ id: 'old', state: 'completed', endedAt: 0 })],

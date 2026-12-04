@@ -10,6 +10,7 @@ import { permissionResponse } from '../permission.ts'
 import { isFinished, permissionReason, toolOutcome } from '../tool-record.ts'
 import type { ToolOutcome, ToolRecord } from '../tool-record.ts'
 import type { PendingPermission, PermissionQueue } from './permission-queue.ts'
+import { subagentOutcome, subagentReason } from './subagents.ts'
 import type { ToolMirror } from './tool-mirror.ts'
 
 /** A question for the harness about a blocked CLI call. */
@@ -60,9 +61,23 @@ export async function driveTool(
       continue
     }
     const record = context.tools.get(acpId) as ToolRecord
-    if (isFinished(record)) return toolOutcome(record)
+    if (isFinished(record)) return outcomeOf(context.tools, record)
     await abortable(context.tools.nextChange(), signal)
   }
+}
+
+/** A call that ran a subagent shows what the subagent did, which has no other card. */
+function outcomeOf(tools: ToolMirror, record: ToolRecord): ToolOutcome {
+  const children = tools.childrenOf(record.acpId)
+  return children.length === 0 ? toolOutcome(record) : subagentOutcome(record, children)
+}
+
+/** What the person deciding is told about a blocked call. */
+function reasonFor(tools: ToolMirror, record: ToolRecord | undefined, label: string): string {
+  if (record === undefined) return `${label} 请求执行一个操作。`
+  const parent = record.parentId === undefined ? undefined : tools.get(record.parentId)
+  const reason = permissionReason(record)
+  return parent === undefined ? reason : subagentReason(parent, reason)
 }
 
 interface Asking {
@@ -77,8 +92,7 @@ async function answerPermission(
   permission: PendingPermission,
   { callId, ask, signal }: Asking,
 ): Promise<void> {
-  const record = tools.get(permission.acpId)
-  const reason = record === undefined ? `${label} 请求执行一个操作。` : permissionReason(record)
+  const reason = reasonFor(tools, tools.get(permission.acpId), label)
   const askSignal = AbortSignal.any([signal, turnSignal()])
   // A failing approval service must not leave the CLI blocked; `unavailable` rejects.
   const outcome = await ask({ reason, ...(callId === undefined ? {} : { callId }) }, askSignal).catch(

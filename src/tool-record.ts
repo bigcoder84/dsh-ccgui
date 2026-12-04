@@ -37,6 +37,8 @@ export interface ToolRecord {
   readonly locations: readonly string[]
   /** Whether the CLI is blocked on a permission answer for this call. */
   readonly permissionRequested: boolean
+  /** The call of the subagent that made this call, when a subagent made it. */
+  readonly parentId?: string
 }
 
 /** Arguments recorded on the harness `tool/call` event. */
@@ -86,6 +88,7 @@ export function mergeToolUpdate(
     permissionRequested: false,
   }
   const diffs = diffsOf(update.content ?? [])
+  const parentId = parentOf(update)
   return {
     ...base,
     ...(update.title != null ? { title: update.title } : {}),
@@ -96,7 +99,19 @@ export function mergeToolUpdate(
     ...(update.locations != null ? { locations: update.locations.map((location) => location.path) } : {}),
     ...(update.rawInput != null ? { rawInput: update.rawInput } : {}),
     ...(update.rawOutput != null ? { rawOutput: update.rawOutput } : {}),
+    ...(parentId === undefined ? {} : { parentId }),
   }
+}
+
+/**
+ * claude-agent-acp names the subagent call behind each call a subagent makes. Without the
+ * `nativeSubagentSessions` capability those calls arrive in the parent session like its own.
+ */
+function parentOf(update: ToolCallUpdate): string | undefined {
+  const claudeCode = update._meta?.claudeCode
+  if (typeof claudeCode !== 'object' || claudeCode === null) return undefined
+  const parent = (claudeCode as { parentToolUseId?: unknown }).parentToolUseId
+  return typeof parent === 'string' && parent !== '' ? parent : undefined
 }
 
 /**

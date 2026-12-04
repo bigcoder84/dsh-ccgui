@@ -106,6 +106,17 @@ describe('mergeToolUpdate', () => {
     )
     expect(record.locations).toEqual(['/repo/a.ts', '/repo/b.ts'])
   })
+
+  // Recorded from claude-agent-acp: each call a subagent makes names the subagent's own call.
+  it('reads the subagent call behind a call, and keeps it on later updates', () => {
+    const meta = (claudeCode: unknown) => ({ toolCallId: 'a', _meta: { claudeCode } })
+    const child = mergeToolUpdate(undefined, meta({ toolName: 'Bash', parentToolUseId: 'agent' }), mint)
+    expect(child.parentId).toBe('agent')
+    expect(mergeToolUpdate(child, { toolCallId: 'a', status: 'completed' }, mint).parentId).toBe('agent')
+    for (const claudeCode of [undefined, null, 'x', { parentToolUseId: '' }, { parentToolUseId: 3 }]) {
+      expect(mergeToolUpdate(undefined, meta(claudeCode), mint)).not.toHaveProperty('parentId')
+    }
+  })
 })
 
 describe('commandOf', () => {

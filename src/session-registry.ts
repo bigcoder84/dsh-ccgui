@@ -266,7 +266,7 @@ export class CliSessionRegistry {
   runningBackgroundTasks(): Readonly<Record<string, number>> {
     return Object.fromEntries(
       [...this.sessions].flatMap(([sessionId, { session }]) => {
-        const running = session.backgroundTasks.filter((task) => task.state === 'running').length
+        const running = session.runningBackgroundCount
         return running === 0 ? [] : [[sessionId, running]]
       }),
     )

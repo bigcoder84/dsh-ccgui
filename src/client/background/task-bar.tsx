@@ -20,7 +20,7 @@ import type { BackgroundApi } from './background-api.ts'
 import type { RunningCounts } from './running-tasks.tsx'
 import { TASK_BAR_CLASSES as C } from './task-bar-styles.ts'
 import { TaskStateIcon } from './task-icons.tsx'
-import { headline, statusText, visibleTasks } from './task-view.ts'
+import { currentStep, headline, statusText, visibleTasks } from './task-view.ts'
 import type { TaskView } from './task-view.ts'
 import { useBackgroundTasks } from './use-background-tasks.ts'
 
@@ -64,12 +64,18 @@ function TaskRow({ task, now, onStop }: RowProps): ReactElement {
       },
     )
   }
+  const step = currentStep(task)
   return (
     <li className={C.row} data-state={task.state}>
       <TaskStateIcon state={task.state} />
       <span className={C.name} title={task.description ?? task.name}>
         {task.name}
       </span>
+      {step === undefined ? null : (
+        <span className={C.step} title={step}>
+          {step}
+        </span>
+      )}
       <span className={C.status}>{error ?? statusText(task, now)}</span>
       {task.state === 'running' && onStop !== undefined ? (
         <button type="button" className={C.stop} disabled={stopping} onClick={stop} aria-label={`停止 ${task.name}`}>

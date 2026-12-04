@@ -29,6 +29,8 @@ export const ENDED_VISIBLE_MS = 60_000
  * the harness's own stop button, so the bar leaves it out.
  */
 const TURN_TYPE = 'turn'
+/** The type of a subagent, which runs within the turn that started it. */
+const SUBAGENT_TYPE = 'subagent'
 
 const STATE_LABELS: Readonly<Record<TaskState, string>> = {
   running: '运行中',
@@ -74,23 +76,46 @@ export function formatElapsed(ms: number): string {
  * A task's state and how long it ran, or has been running.
  * @param task - the task.
  * @param now - epoch milliseconds.
- * @returns such as `运行中 · 1m 20s` or `失败 · exit 1`.
+ * @returns such as `运行中 · 1m 20s`, `失败 · exit 1`, or for a subagent `运行中 · 3 步 · 20s`.
  */
 export function statusText(task: TaskView, now: number): string {
   const label = STATE_LABELS[task.state]
-  if (task.state === 'failed' && task.summary !== undefined) return `${label} · ${task.summary}`
-  return `${label} · ${formatElapsed((task.endedAt ?? now) - task.startedAt)}`
+  if (task.state === 'failed' && task.summary !== undefined && task.taskType !== SUBAGENT_TYPE) {
+    return `${label} · ${task.summary}`
+  }
+  const elapsed = formatElapsed((task.endedAt ?? now) - task.startedAt)
+  // A subagent's summary is how far it got, worth seeing whatever its state.
+  return task.taskType === SUBAGENT_TYPE && task.summary !== undefined
+    ? `${label} · ${task.summary} · ${elapsed}`
+    : `${label} · ${elapsed}`
 }
 
 /**
- * The bar's heading: how many tasks run, and how many just ended.
+ * What a running subagent is doing now, shown beside its name. A background task's
+ * description is the command behind it, which its name already says.
+ * @param task - the task.
+ * @returns the step, or undefined for anything else.
+ */
+export function currentStep(task: TaskView): string | undefined {
+  return task.taskType === SUBAGENT_TYPE && task.state === 'running' ? task.description : undefined
+}
+
+/** What the bar's heading calls what it shows. */
+function headingWord(tasks: readonly TaskView[]): string {
+  const subagents = tasks.filter((task) => task.taskType === SUBAGENT_TYPE).length
+  if (subagents === 0) return '后台任务'
+  return subagents === tasks.length ? '子代理' : '后台任务与子代理'
+}
+
+/**
+ * The bar's heading: what it shows, how many run, and how many just ended.
  * @param tasks - the tasks the bar shows.
- * @returns such as `后台任务 · 2 个运行中 · 1 个已结束`.
+ * @returns such as `后台任务 · 2 个运行中 · 1 个已结束` or `子代理 · 1 个运行中`.
  */
 export function headline(tasks: readonly TaskView[]): string {
   const running = tasks.filter((task) => task.state === 'running').length
   const ended = tasks.length - running
-  return ['后台任务', running > 0 ? `${running} 个运行中` : '', ended > 0 ? `${ended} 个已结束` : '']
+  return [headingWord(tasks), running > 0 ? `${running} 个运行中` : '', ended > 0 ? `${ended} 个已结束` : '']
     .filter((part) => part !== '')
     .join(' · ')
 }
