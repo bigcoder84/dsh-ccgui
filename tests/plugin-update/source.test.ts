@@ -19,6 +19,23 @@ describe('parseSource', () => {
     expect(parseSource('git@github.com:o/p.git')).toMatchObject({ kind: 'git', commit: null })
   })
 
+  it('reads the hosted shorthand pnpm records a GitHub link as, fetching over https', () => {
+    expect(parseSource('github:bigcoder84/dsh-ccgui')).toEqual({
+      kind: 'git',
+      base: 'github:bigcoder84/dsh-ccgui',
+      url: 'https://github.com/bigcoder84/dsh-ccgui.git',
+      commit: null,
+    })
+    expect(parseSource(`github:o/p.git#${COMMIT}`)).toEqual({
+      kind: 'git',
+      base: 'github:o/p.git',
+      url: 'https://github.com/o/p.git',
+      commit: COMMIT,
+    })
+    expect(parseSource('gitlab:o/p#main')).toMatchObject({ kind: 'git', url: 'https://gitlab.com/o/p.git' })
+    expect(parseSource('bitbucket:o/p')).toMatchObject({ kind: 'git', url: 'https://bitbucket.org/o/p.git' })
+  })
+
   it('tells local links, npm versions and what it cannot update apart', () => {
     expect(parseSource('link:/work/dsh-ccgui')).toEqual({ kind: 'link' })
     expect(parseSource('1.0.6')).toEqual({ kind: 'npm' })
@@ -26,7 +43,10 @@ describe('parseSource', () => {
     for (const spec of [
       '',
       'file:../p',
-      'github:o/p',
+      'gist:abc123',
+      'github:o',
+      'github:-o/p',
+      'github:o/p/extra',
       'https://x.test/p/releases/latest/download/p.tgz',
       '-oProxyCommand=touch@host:x',
     ]) {
