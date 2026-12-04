@@ -1,0 +1,94 @@
+src/async-tasks.ts
+  s_140ba000ee0ab8::t_008f63c72f8dd4 33-34,79
+src/session/auto-continue.ts
+  s_140ba000ee0ab8::t_e4d0d181fb684a 1-139
+src/background-settings.ts
+  s_140ba000ee0ab8::t_bb979abb4c8e3f 1-57
+src/session/background-tasks.ts
+  s_140ba000ee0ab8::t_2ac0487ddc566e 25-26,29-32,36,114,138
+src/client/index.tsx
+  s_140ba000ee0ab8::t_0e0ad54bbb3e15 70,297
+src/constants.ts
+  s_140ba000ee0ab8::t_d2967cf378f59a 97-100
+e2e/fake-cli.mjs
+  s_140ba000ee0ab8::t_259ccdd3647e7f 732-780
+src/session/cli-inbox.ts
+  s_140ba000ee0ab8::t_91ca8d9f109eee 31-35,64,79-81
+tests/cli-session-auto-continue.test.ts
+  s_140ba000ee0ab8::t_dc1267a9fb5a60 1-55,57-64,66-120,137-138,140-141,143-153
+  s_140ba000ee0ab8::t_6face706aa5777 56,65,139
+  s_140ba000ee0ab8::t_37318ed70e1d15 121-136
+  s_140ba000ee0ab8::t_17154a65f21ad3 142
+src/client-extensions.ts
+  s_140ba000ee0ab8::t_008f63c72f8dd4 3-4,7-10,16-17
+src/client/background/auto-continue-row.tsx
+  s_140ba000ee0ab8::t_638cb4ea8c1f6a 1-59
+src/session/background-work.ts
+  s_140ba000ee0ab8::t_0ef85be9d9ab05 2-5,10,12-13,28-33,35,39-44,48-50,52-62,78,82-84,88-91,93,95,99,101-102,105-106,108-114,154,157-185
+  s_140ba000ee0ab8::t_5b462011736459 100,103
+  s_140ba000ee0ab8::t_91ca8d9f109eee 92,94,96-98,107
+src/client/settings-page.tsx
+  s_140ba000ee0ab8::t_0e0ad54bbb3e15 29,65,74,81,95-99
+tests/tool-record.test.ts
+  s_140ba000ee0ab8::t_084d9342a8e04b 381-418
+tests/session/background-tasks.test.ts
+  s_140ba000ee0ab8::t_bb8e09f5c1b424 40,56-61
+src/host-wake.ts
+  s_140ba000ee0ab8::t_5b462011736459 39,41,43-44,48
+tests/background-settings.test.ts
+  s_140ba000ee0ab8::t_bb979abb4c8e3f 1-37
+src/background-route.ts
+  s_140ba000ee0ab8::t_d2967cf378f59a 3-6,11-12,24-38,99-119,124,130,139-140,149,153-154,167,174,179
+src/client/settings-register.ts
+  s_140ba000ee0ab8::t_0e0ad54bbb3e15 15,49,71,79
+src/client/background/index.ts
+  s_140ba000ee0ab8::t_0e0ad54bbb3e15 15-18
+tests/session/auto-continue.test.ts
+  s_140ba000ee0ab8::t_1c0bedeacf0d24 1-152
+src/index.ts
+  s_140ba000ee0ab8::t_bf4eb1fa86d2b6 138,185-190
+  s_140ba000ee0ab8::t_cdc9f5e4b125a3 23,92,121,247,475,481
+  s_140ba000ee0ab8::t_17154a65f21ad3 476-480
+tests/background-route.test.ts
+  s_140ba000ee0ab8::t_17154a65f21ad3 5,27-37,44,47-54,71-78,112-130,155
+src/client/features-section.tsx
+  s_140ba000ee0ab8::t_0e0ad54bbb3e15 9-10,46,49-55,64
+tests/client/background/auto-continue-row.test.tsx
+  s_140ba000ee0ab8::t_e785d182687f88 1-90
+tests/fixtures/fake-acp-agent.mjs
+  s_140ba000ee0ab8::t_617ba50fbc3225 9-11,262-300,429-430
+tests/terminal-output.test.ts
+  s_140ba000ee0ab8::t_008f63c72f8dd4 1-43
+src/cli-session.ts
+  s_140ba000ee0ab8::t_91ca8d9f109eee 116
+  s_140ba000ee0ab8::t_0ef85be9d9ab05 121-123,338
+src/session/types.ts
+  s_140ba000ee0ab8::t_0ef85be9d9ab05 61,63-68
+src/client/background/settings-api.ts
+  s_140ba000ee0ab8::t_638cb4ea8c1f6a 1-9,11-56
+  s_140ba000ee0ab8::t_8f7bcdcd806c40 10
+tests/async-tasks.test.ts
+  s_140ba000ee0ab8::t_65e777c75e66f5 25
+src/terminal-output.ts
+  s_140ba000ee0ab8::t_008f63c72f8dd4 1-64
+src/tool-record.ts
+  s_140ba000ee0ab8::t_1004f6cf1b3b09 8,43-46,97,100-101,212-224,243-252
+README.md
+  s_140ba000ee0ab8::t_aef621b9be9b1b 159,161-163,323-324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "2f3d9c007a144d68b950500446403ab2eea0fd03",
+  "prompts": {},
+  "sessions": {
+    "s_140ba000ee0ab8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "65f80abd-a6fe-4db3-98c3-13a88a2562e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
