@@ -138,4 +138,6 @@ export const PLUGIN_UPDATE_OPERATIONS = {
   update: 'update',
   /** POST `{}`: a Git URL install's status, checked at most once every two hours; null for other installs. */
   notice: 'notice',
+  /** POST `{}`: the install's status, checked at most once every two hours; what the settings tab opens on. */
+  latest: 'latest',
 } as const

@@ -1,7 +1,8 @@
 /**
- * The model picker's update notice: where a Git URL install stands, checked against the remote
- * at most once every two hours. The answer is kept here, on the Node side, so every window and every
- * reopened picker shares one check; a check or an update the settings tab runs refreshes it.
+ * The kept update check: where the install stands against its remote, checked at most once every
+ * two hours. The answer is kept here, on the Node side, so every window, every reopened picker and
+ * the settings tab when it opens share one check; a check or an update the settings tab runs
+ * refreshes it. The picker's notice reads it only for a Git URL install.
  * @module dsh-ccgui/plugin-update/notice
  */
 
@@ -14,6 +15,8 @@ export const NOTICE_MAX_AGE_MS = 2 * 60 * 60 * 1000
 export interface NoticeUpdater extends PluginUpdater {
   /** The latest check, at most two hours old; null for an install that is not from a Git URL. */
   notice(): Promise<PluginUpdateStatus | null>
+  /** The latest check, at most two hours old, for any install; what the settings tab opens on. */
+  latest(): Promise<PluginUpdateStatus>
 }
 
 interface Checked {
@@ -51,6 +54,8 @@ export function withUpdateNotice(
       })
     return pending
   }
+  const latest = async (): Promise<PluginUpdateStatus> =>
+    checked !== undefined && now() - checked.at < maxAgeMs ? checked.status : check()
   return {
     kind: () => updater.kind(),
     status: async (options) => {
@@ -63,10 +68,7 @@ export function withUpdateNotice(
       remember(status)
       return status
     },
-    notice: async () => {
-      if ((await updater.kind()) !== 'git') return null
-      if (checked !== undefined && now() - checked.at < maxAgeMs) return checked.status
-      return check()
-    },
+    notice: async () => ((await updater.kind()) === 'git' ? latest() : null),
+    latest,
   }
 }

@@ -37,13 +37,16 @@ const AVAILABLE: PluginUpdateStatus = {
   commits: [{ commit: NEW, subject: 'feat: something new' }],
 }
 
+/** The kept check answers what `status` would, unless a test says otherwise. */
 function fakeApi(overrides: Partial<PluginUpdateApi> = {}): PluginUpdateApi {
+  const status = overrides.status ?? vi.fn(async () => UP_TO_DATE)
   return {
     kind: vi.fn(async () => 'link' as const),
-    status: vi.fn(async () => UP_TO_DATE),
     update: vi.fn(async () => UP_TO_DATE),
     notice: vi.fn(async () => null),
+    latest: vi.fn(() => status(true)),
     ...overrides,
+    status,
   }
 }
 
@@ -61,7 +64,19 @@ describe('revisionLabel', () => {
 })
 
 describe('PluginUpdateSection', () => {
-  it('checks once when opened and shows where the checkout stands', async () => {
+  it('opens on the kept check, and asks the remote only on 检查更新', async () => {
+    const status = vi.fn(async () => AVAILABLE)
+    const latest = vi.fn(async () => UP_TO_DATE)
+    render(<PluginUpdateSection api={fakeApi({ status, latest })} />)
+    expect(await screen.findByText('已是最新')).toBeDefined()
+    expect(latest).toHaveBeenCalledOnce()
+    expect(status).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: '检查更新' }))
+    expect(await screen.findByText('有 25 个新提交')).toBeDefined()
+    expect(status).toHaveBeenCalledWith(true)
+  })
+
+  it('shows where the checkout stands', async () => {
     const api = fakeApi()
     render(<PluginUpdateSection api={api} />)
     expect(screen.getByText('正在检查更新…')).toBeDefined()
@@ -71,7 +86,7 @@ describe('PluginUpdateSection', () => {
     expect(screen.getByText(/^和上游一致 · 检查于 \d{2}:\d{2}$/)).toBeDefined()
     expect(screen.getAllByText('aaaaaaa')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: '更新' })).toBeNull()
-    expect(api.status).toHaveBeenCalledWith(true)
+    expect(api.latest).toHaveBeenCalledOnce()
   })
 
   it('says a checkout ahead of its upstream needs no update', async () => {
@@ -165,7 +180,7 @@ describe('PluginUpdateSection', () => {
 })
 
 describe('createPluginUpdateApi', () => {
-  it('posts to the status, update, kind and notice routes', async () => {
+  it('posts to the status, update, kind, notice and latest routes', async () => {
     const fetchFn = vi.fn<Fetch>(async () => Response.json({ success: true, data: UP_TO_DATE }))
     const api = createPluginUpdateApi(fetchFn)
     expect(await api.status(false)).toEqual(UP_TO_DATE)
@@ -174,11 +189,13 @@ describe('createPluginUpdateApi', () => {
     expect(await api.kind()).toBe('git')
     fetchFn.mockResolvedValueOnce(Response.json({ success: true, data: null }))
     expect(await api.notice()).toBeNull()
+    expect(await api.latest()).toEqual(UP_TO_DATE)
     expect(fetchFn.mock.calls.map(([url, init]) => [url, init.body])).toEqual([
       ['/dsh-ccgui/plugin-update/status', '{"fetch":false}'],
       ['/dsh-ccgui/plugin-update/update', '{}'],
       ['/dsh-ccgui/plugin-update/kind', '{}'],
       ['/dsh-ccgui/plugin-update/notice', '{}'],
+      ['/dsh-ccgui/plugin-update/latest', '{}'],
     ])
   })
 })

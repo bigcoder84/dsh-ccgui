@@ -46,6 +46,7 @@ function fakeApi(update: PluginUpdateApi['update'] = async () => RESTART) {
     status: vi.fn(async () => AVAILABLE),
     update: vi.fn<PluginUpdateApi['update']>(update),
     notice: vi.fn<PluginUpdateApi['notice']>(async () => AVAILABLE),
+    latest: vi.fn<PluginUpdateApi['latest']>(async () => AVAILABLE),
   } satisfies PluginUpdateApi
 }
 

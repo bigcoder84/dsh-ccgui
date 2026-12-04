@@ -106,6 +106,29 @@ describe('withUpdateNotice', () => {
     await expect(notice.notice()).resolves.toEqual(AVAILABLE)
   })
 
+  it('answers the settings tab from the same kept check, for a local clone too', async () => {
+    const link = { ...AVAILABLE, kind: 'link' as const }
+    const updater = fakeUpdater('link', link)
+    const time = clock()
+    const notice = withUpdateNotice(updater, time.now)
+    await expect(notice.latest()).resolves.toEqual(link)
+    await expect(notice.latest()).resolves.toEqual(link)
+    expect(updater.status).toHaveBeenCalledTimes(1)
+    // The picker's notice is still only for a Git URL install.
+    await expect(notice.notice()).resolves.toBeNull()
+    time.advance(NOTICE_MAX_AGE_MS)
+    await notice.latest()
+    expect(updater.status).toHaveBeenCalledTimes(2)
+  })
+
+  it('shares one kept check between the settings tab and the picker', async () => {
+    const updater = fakeUpdater()
+    const notice = withUpdateNotice(updater)
+    await notice.latest()
+    await notice.notice()
+    expect(updater.status).toHaveBeenCalledTimes(1)
+  })
+
   it('passes the kind through', async () => {
     await expect(withUpdateNotice(fakeUpdater('npm')).kind()).resolves.toBe('npm')
   })

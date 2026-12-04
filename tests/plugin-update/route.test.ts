@@ -49,6 +49,7 @@ function fakeUpdater(overrides: Partial<NoticeUpdater> = {}): NoticeUpdater {
     status: vi.fn(async () => STATUS),
     update: vi.fn(async () => STATUS),
     notice: vi.fn(async () => null),
+    latest: vi.fn(async () => STATUS),
     ...overrides,
   }
 }
@@ -90,6 +91,14 @@ describe('pluginUpdateHandler', () => {
     expect(res.json()).toEqual({ success: true, data: null })
     const git = await call(fakeUpdater({ notice: vi.fn(async () => STATUS) }), `${PLUGIN_UPDATE_ROUTE}/notice`)
     expect(git.json()).toEqual({ success: true, data: STATUS })
+  })
+
+  it('reads the kept check for the settings tab', async () => {
+    const updater = fakeUpdater()
+    const res = await call(updater, `${PLUGIN_UPDATE_ROUTE}/latest`)
+    expect(res.json()).toEqual({ success: true, data: STATUS })
+    expect(updater.latest).toHaveBeenCalledOnce()
+    expect(updater.status).not.toHaveBeenCalled()
   })
 
   it('runs the update', async () => {

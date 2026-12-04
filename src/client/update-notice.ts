@@ -37,6 +37,8 @@ export interface UpdateNotice extends Store<UpdateNoticeView> {
   update(): Promise<void>
   /** "Later" on an offer or a failure passes over that version; on a pending restart, "got it". */
   dismiss(): void
+  /** Take in a status read elsewhere, such as by the settings tab. */
+  accept(status: PluginUpdateStatus | null): void
 }
 
 /** The parts of `window.localStorage` used here, so tests can hand in a plain map. */
@@ -156,6 +158,10 @@ class Notice implements UpdateNotice {
       // Offline or the route is gone: nothing the user can act on, so the notice stays as it is.
       return
     }
+    this.accept(status)
+  }
+
+  accept(status: PluginUpdateStatus | null): void {
     // An update under way, or the moment after it, is not something a check replaces.
     if (this.view.phase === 'updating' || this.view.phase === 'applied') return
     this.set(viewOf(status, this.seen))
@@ -216,4 +222,26 @@ export function createUpdateNotice(
   random: () => number = Math.random,
 ): UpdateNotice {
   return new Notice(api, storage, random)
+}
+
+/**
+ * The update routes for the settings tab, with every status they answer also shown by the picker's
+ * notice: a newer version the tab finds, on opening or on 检查更新, flags the picker at once.
+ * @param api - the plugin update routes.
+ * @param notice - the picker's notice.
+ * @returns the same routes, followed.
+ */
+export function followUpdates(api: PluginUpdateApi, notice: UpdateNotice): PluginUpdateApi {
+  const follow = async (call: Promise<PluginUpdateStatus>): Promise<PluginUpdateStatus> => {
+    const status = await call
+    notice.accept(status)
+    return status
+  }
+  return {
+    kind: () => api.kind(),
+    notice: () => api.notice(),
+    status: (fetch) => follow(api.status(fetch)),
+    update: () => follow(api.update()),
+    latest: () => follow(api.latest()),
+  }
 }

@@ -1,8 +1,8 @@
 /**
  * The plugin update routes, under `/dsh-ccgui/plugin-update`: `status` reads where the plugin's
- * checkout stands against its upstream, `update` fast-forwards and builds it, and `notice` answers
- * the model picker with a check at most two hours old. Like the
- * other routes, every request first asks `connection` for a rejection.
+ * checkout stands against its upstream, `update` fast-forwards and builds it, and `notice` and
+ * `latest` answer the model picker and the opening settings tab with a check at most two hours
+ * old. Like the other routes, every request first asks `connection` for a rejection.
  * @module dsh-ccgui/plugin-update/route
  */
 
@@ -52,6 +52,7 @@ async function answer(updater: NoticeUpdater, req: IncomingMessage): Promise<unk
   }
   if (segment === PLUGIN_UPDATE_OPERATIONS.kind) return { kind: await updater.kind() }
   if (segment === PLUGIN_UPDATE_OPERATIONS.notice) return updater.notice()
+  if (segment === PLUGIN_UPDATE_OPERATIONS.latest) return updater.latest()
   if (segment === PLUGIN_UPDATE_OPERATIONS.update) return updater.update()
   throw new UpdateRequestError('不支持的操作')
 }

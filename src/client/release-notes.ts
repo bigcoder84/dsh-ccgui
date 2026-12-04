@@ -30,6 +30,60 @@ export interface ReleaseNote {
 /** In display order: the first page is the newest release. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '1.0.9',
+    date: '2026-12-04',
+    sections: [
+      {
+        heading: '✨ 新功能',
+        items: [
+          {
+            title: '插件更新页签和模型弹窗共用检查结果',
+            text: '打开「插件更新」页签直接显示上一次的检查结果（2 小时内有效），不再每次请求远端，点「检查更新」才重新检查；这里查到的新版本和更新结果会同步到模型弹窗的提示。',
+          },
+        ],
+      },
+      {
+        heading: '🗑️ 移除',
+        items: [{ text: '去掉「更多功能」页签，它只列了还没开放的功能。' }],
+      },
+      {
+        heading: '📄 文档',
+        items: [{ text: 'README 补充模型弹窗的更新提示、`github:` 简写安装和页签读已有检查结果的说明。' }],
+      },
+      {
+        heading: '🔧 维护',
+        items: [{ text: '版本号升到 1.0.9。' }],
+      },
+    ],
+  },
+  {
+    version: '1.0.8',
+    date: '2026-12-04',
+    sections: [
+      {
+        heading: '✨ 新功能',
+        items: [
+          {
+            title: '模型弹窗里提示插件更新',
+            text: '通过 Git 链接安装、远端有更高版本时，模型按钮上出现小圆点，弹窗底部提示新版本：「更新」原地安装，「稍后」跳过这个版本；更新后说明已生效或需要重启，失败时可以重试。启动时查一次，之后每 2 小时加随机偏移再查。',
+          },
+        ],
+      },
+      {
+        heading: '🐛 问题修复',
+        items: [
+          {
+            text: '用 GitHub 链接安装、被 pnpm 记成 `github:owner/repo` 简写的插件，「插件更新」页签不再缺失。',
+          },
+        ],
+      },
+      {
+        heading: '🔧 维护',
+        items: [{ text: '版本号升到 1.0.8。' }],
+      },
+    ],
+  },
+  {
     version: '1.0.7',
     date: '2026-12-04',
     sections: [
@@ -84,6 +138,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
           { text: 'CLI 模式菜单出错时显示接口给的原因，不再只显示 HTTP 400。' },
           { text: '同时启用独立的额度插件时，两边的圆环不再互换位置，悬停卡片不再闪烁。' },
           { text: 'ChatGPT 订阅等非 CLI 提供方的会话，按钮和会话列表上不再缺标记。' },
+          { text: '用 GitHub 链接安装时，源码包没有 `.git` 也能装上，并自动构建 `lib/`。' },
         ],
       },
       {

@@ -9,7 +9,6 @@ import { createCliPrefs } from '../../src/client/cli-prefs.ts'
 import { createCliSwitches } from '../../src/client/cli-switches.ts'
 import { FEATURES, createFeatureSettings } from '../../src/client/feature-settings.ts'
 import type { FeatureStorage } from '../../src/client/feature-settings.ts'
-import { UPCOMING_FEATURES } from '../../src/client/more-section.tsx'
 import { SETTINGS_PAGE_STYLES, SettingsIcon, SettingsPage } from '../../src/client/settings-page.tsx'
 import { SETTINGS_SECTION_ID, gateInject, registerSettingsPage } from '../../src/client/settings-register.ts'
 import type { SettingsContext } from '../../src/client/settings-register.ts'
@@ -49,8 +48,8 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('heading', { name: 'CC GUI 设置' })).toBeDefined()
     expect(screen.getByRole('link', { name: 'GitHub' })).toBeDefined()
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['CLI 列表', '界面交互', '更多功能', '版本记录'])
-    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['CLI 列表', '界面交互', '版本记录'])
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
     expect(screen.getByRole('tabpanel', { name: 'CLI 列表' })).toBeDefined()
     expect(screen.getByText('正在读取 CLI 列表…')).toBeDefined()
     expect(screen.queryByRole('switch')).toBeNull()
@@ -79,7 +78,6 @@ describe('SettingsPage', () => {
       '提交信息',
       '额度圆环',
       '界面交互',
-      '更多功能',
       '版本记录',
     ])
     expect(fetchFn).not.toHaveBeenCalled()
@@ -115,24 +113,6 @@ describe('SettingsPage', () => {
     expect(settings.getSnapshot().filesDefault).toBe(true)
   })
 
-  it('announces the upcoming features without offering a control', async () => {
-    render(
-      <SettingsPage
-        settings={createFeatureSettings(memoryStorage())}
-        cliPrefs={createCliPrefs(memoryStorage())}
-        cliSwitches={idleSwitches()}
-      />,
-    )
-    await userEvent.click(screen.getByRole('tab', { name: '更多功能' }))
-    const panel = screen.getByRole('tabpanel', { name: '更多功能' })
-    for (const feature of UPCOMING_FEATURES) {
-      expect(screen.getByText(feature.title)).toBeDefined()
-      expect(screen.getByText(feature.description)).toBeDefined()
-    }
-    expect(screen.getAllByText('即将开放…')).toHaveLength(UPCOMING_FEATURES.length)
-    expect(panel.querySelectorAll('button, a, input, select, [role="switch"]')).toHaveLength(0)
-  })
-
   it('opens the release notes with a pager on the newest version', async () => {
     render(
       <SettingsPage
@@ -152,7 +132,6 @@ describe('SettingsPage', () => {
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('18')
     expect(SETTINGS_PAGE_STYLES).toContain('.dsh-ccgui-settings')
     expect(SETTINGS_PAGE_STYLES).toContain('--dsw-alias-state-success-primary')
-    expect(SETTINGS_PAGE_STYLES).toContain('.dsh-ccgui-more-soon')
     expect(SETTINGS_PAGE_STYLES).toContain('.dsh-ccgui-notes-page')
   })
 })

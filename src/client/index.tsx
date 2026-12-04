@@ -23,7 +23,7 @@ import { createCliSwitchApi } from './cli-switch-api.ts'
 import { createCliSwitches } from './cli-switches.ts'
 import { createCommitSettingsApi } from './commit-settings-api.ts'
 import { createPluginUpdateApi } from './plugin-update-api.ts'
-import { createUpdateNotice } from './update-notice.ts'
+import { createUpdateNotice, followUpdates } from './update-notice.ts'
 import type { UpdateNotice, UpdateNoticeStorage } from './update-notice.ts'
 import { UPDATE_STRIP_STYLES } from './picker/update-strip.tsx'
 import { contextApiFor } from './context-api.ts'
@@ -306,7 +306,7 @@ export function apply(ctx: ClientContext): void {
     commitSettings: createCommitSettingsApi((input, init) => window.fetch(input, init)),
     usage,
     backgroundSettings: createBackgroundSettingsApi((input, init) => window.fetch(input, init)),
-    pluginUpdate,
+    pluginUpdate: followUpdates(pluginUpdate, updateNotice),
   })
   registerSwitchableFeatures(ctx, settings)
   registerAddToChat(ctx)

@@ -572,9 +572,6 @@ await scenario('settings: switching a feature off restores the harness interacti
   }
   await openSettings()
   await shot('settings-page')
-  await page.getByRole('tab', { name: '更多功能' }).click()
-  await until(() => page.getByText('即将开放…').first().isVisible(), 'upcoming features')
-  await shot('settings-more')
   await page.getByRole('tab', { name: '版本记录' }).click()
   const notesCount = page.locator('.dsh-ccgui-notes-count')
   await until(() => notesCount.isVisible(), 'release notes page')

@@ -6,6 +6,7 @@ import {
   NOTICE_CHECK_JITTER_MS,
   UPDATE_NOTICE_STORAGE_KEY,
   createUpdateNotice,
+  followUpdates,
   hasUpdateDot,
 } from '../../src/client/update-notice.ts'
 import type { UpdateNoticeView } from '../../src/client/update-notice.ts'
@@ -54,6 +55,7 @@ function fakeApi(notice: PluginUpdateStatus | null = AVAILABLE, overrides: Parti
     status: vi.fn(async () => AVAILABLE),
     update: vi.fn<PluginUpdateApi['update']>(overrides.update ?? (async () => updatedTo('restart-required'))),
     notice: vi.fn<PluginUpdateApi['notice']>(async () => notice),
+    latest: vi.fn<PluginUpdateApi['latest']>(async () => notice ?? AVAILABLE),
   } satisfies PluginUpdateApi
 }
 
@@ -250,6 +252,56 @@ describe('updating', () => {
     stop()
     await vi.advanceTimersByTimeAsync(APPLIED_SHOWN_MS)
     expect(notice.getSnapshot().phase).toBe('applied')
+  })
+})
+
+describe('followUpdates', () => {
+  it('shows in the picker what the settings tab found, on opening or on 检查更新', async () => {
+    const api = fakeApi(null)
+    const notice = createUpdateNotice(api, memory())
+    const followed = followUpdates(api, notice)
+    await expect(followed.latest()).resolves.toEqual(AVAILABLE)
+    expect(notice.getSnapshot()).toEqual({ phase: 'available', current: '1.0.7', latest: '1.0.8' })
+    notice.dismiss()
+    api.status.mockResolvedValueOnce({ ...AVAILABLE, latest: { ...LATEST, version: '1.0.9' } })
+    await followed.status(true)
+    expect(notice.getSnapshot()).toEqual({ phase: 'available', current: '1.0.7', latest: '1.0.9' })
+  })
+
+  it('takes in an update the settings tab ran', async () => {
+    const api = fakeApi()
+    const notice = createUpdateNotice(api, memory())
+    await notice.check()
+    await followUpdates(api, notice).update()
+    expect(notice.getSnapshot()).toEqual({ phase: 'restart', version: '1.0.8' })
+  })
+
+  it('leaves the picker as it is for a local clone, and passes the rest through', async () => {
+    const api = fakeApi(null)
+    api.latest.mockResolvedValue({ ...AVAILABLE, kind: 'link' })
+    const notice = createUpdateNotice(api, memory())
+    const followed = followUpdates(api, notice)
+    await followed.latest()
+    expect(notice.getSnapshot()).toEqual({ phase: 'hidden' })
+    await expect(followed.kind()).resolves.toBe('git')
+    await expect(followed.notice()).resolves.toBeNull()
+  })
+
+  it('does not take a check over an update the picker is running', async () => {
+    let finish: (status: PluginUpdateStatus) => void = () => undefined
+    const api = fakeApi(AVAILABLE, {
+      update: () =>
+        new Promise<PluginUpdateStatus>((resolve) => {
+          finish = resolve
+        }),
+    })
+    const notice = createUpdateNotice(api, memory())
+    await notice.check()
+    const running = notice.update()
+    await followUpdates(api, notice).latest()
+    expect(notice.getSnapshot().phase).toBe('updating')
+    finish(updatedTo('restart-required'))
+    await running
   })
 })
 

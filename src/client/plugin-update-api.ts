@@ -55,6 +55,8 @@ export interface PluginUpdateApi {
   update(): Promise<PluginUpdateStatus>
   /** A Git URL install's status, checked at most once every two hours on the Node side; null for other installs. */
   notice(): Promise<PluginUpdateStatus | null>
+  /** The install's status, checked at most once every two hours on the Node side; what the tab opens on. */
+  latest(): Promise<PluginUpdateStatus>
 }
 
 /**
@@ -75,5 +77,6 @@ export function createPluginUpdateApi(fetchFn: Fetch): PluginUpdateApi {
     status: (fetch) => postJson(fetchFn, `${PLUGIN_UPDATE_ROUTE}/${PLUGIN_UPDATE_OPERATIONS.status}`, { fetch }),
     update: () => postJson(fetchFn, `${PLUGIN_UPDATE_ROUTE}/${PLUGIN_UPDATE_OPERATIONS.update}`, {}),
     notice: () => postJson(fetchFn, `${PLUGIN_UPDATE_ROUTE}/${PLUGIN_UPDATE_OPERATIONS.notice}`, {}),
+    latest: () => postJson(fetchFn, `${PLUGIN_UPDATE_ROUTE}/${PLUGIN_UPDATE_OPERATIONS.latest}`, {}),
   }
 }

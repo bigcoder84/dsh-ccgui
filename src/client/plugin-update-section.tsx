@@ -1,7 +1,8 @@
 /**
  * The settings page's 插件更新 tab: for a plugin installed from a local git clone, check the
  * upstream branch for new commits and update in one click (fast-forward, reinstall dependencies
- * when they changed, build). Checks once when opened; never updates on its own.
+ * when they changed, build). Opens on the check the Node side kept (at most two hours old, shared
+ * with the picker's notice); 检查更新 asks the remote again. Never updates on its own.
  * @module dsh-ccgui/client/plugin-update-section
  */
 
@@ -310,11 +311,11 @@ function usePluginUpdate(api: PluginUpdateApi) {
   }
   useEffect(() => {
     live.current = true
-    check()
+    settle('check', () => api.latest())
     return () => {
       live.current = false
     }
-  }, [check])
+  }, [api, settle])
   return { status, pending, notice, check, update }
 }
 
