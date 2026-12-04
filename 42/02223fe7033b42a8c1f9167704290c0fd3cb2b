@@ -1,0 +1,23 @@
+src/client/release-notes.ts
+  s_31b8b275e1e570::t_f201e5c81b9454 33-102
+package.json
+  s_31b8b275e1e570::t_73e3564b56bf12 3
+docs/release-notes/v1.0.7.md
+  s_31b8b275e1e570::t_7ddc7eb4a7ddda 1-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "4202223fe7033b42a8c1f9167704290c0fd3cb2b",
+  "prompts": {},
+  "sessions": {
+    "s_31b8b275e1e570": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "336db7bd-fbbf-4f7d-95cd-f5cf6da117ab",
+        "model": "unknown"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
