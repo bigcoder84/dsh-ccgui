@@ -93,6 +93,24 @@ describe('a plugin installed from a Git URL', () => {
     })
   })
 
+  it('follows the branch the install names, and keeps it when updating', async () => {
+    release('1.1.0')
+    git(upstream, 'checkout', '-q', '-b', 'dev')
+    const dev = commitFile(upstream, 'package.json', manifest('1.2.0'), 'release 1.2.0 on dev')
+    git(upstream, 'push', '-q', 'origin', 'dev')
+    const manager = fakeManager(`${spec()}#dev`)
+    const updater = createPluginUpdater(deps(manager))
+    expect(await updater.status({ fetch: true })).toMatchObject({
+      state: 'available',
+      latest: { version: '1.2.0', commit: dev },
+    })
+    await updater.update()
+    expect(manager.installBundle).toHaveBeenCalledWith(`${spec()}#dev`, {
+      enabled: true,
+      expected: { name: 'dsh-ccgui', version: '1.2.0' },
+    })
+  })
+
   it('says a restart is due when the manager could not reload the plugin', async () => {
     release('1.1.0')
     const updater = createPluginUpdater(deps(fakeManager(spec(), { application: 'restart-required' })))
@@ -155,6 +173,7 @@ describe('installGit', () => {
     base: 'github:o/dsh-ccgui',
     url: 'https://github.com/o/dsh-ccgui.git',
     commit: null,
+    ref: null,
     enabled: true,
     version: '1.0.8',
   }

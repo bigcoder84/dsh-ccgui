@@ -1,9 +1,10 @@
 /**
  * The update of a plugin installed from a Git URL in DSH's 插件 page (e.g.
- * `https://github.com/owner/dsh-ccgui.git`). pnpm put the copy inside the profile, so it is no
- * checkout to pull: the remote default branch's `package.json` is read by a shallow fetch into
- * a temporary repository, and only a higher `version` counts as new, since a release bumps it.
- * DSH's plugin manager then installs `<url>#<commit>` over the installed copy; it checks that
+ * `https://github.com/owner/dsh-ccgui.git`, or `…#branch` to follow a branch). pnpm put the copy
+ * inside the profile, so it is no checkout to pull: the followed branch's (by default the remote
+ * default branch's) `package.json` is read by a shallow fetch into a temporary repository, and
+ * only a higher `version` counts as new, since a release bumps it. DSH's plugin manager then
+ * installs `<url>#<commit>` (or `<url>#<branch>`) over the installed copy; it checks that
  * exactly this package at this version came in and restores the profile otherwise. pnpm runs a
  * Git-hosted package's `prepare` (which builds `lib/`) only once the profile allows that exact
  * tarball, so a new version first fails with its build pending; the update then approves this
@@ -47,6 +48,8 @@ export interface GitInstall {
   readonly base: string
   readonly url: string
   readonly commit: string | null
+  /** The branch or tag the install follows, or null for the remote's default branch. */
+  readonly ref: string | null
   readonly enabled: boolean
   /** The version of the copy on disk, which differs from the running one until a restart. */
   readonly version: string | null
@@ -72,18 +75,18 @@ export async function findBundle(manager: PluginManager, name: string): Promise<
   )
 }
 
-/** The remote default branch's head and version, from a shallow fetch into a temporary repository. */
+/** The head and version of the followed branch (or the default one), from a shallow fetch into a temporary repository. */
 async function remoteHead(
   run: Run,
   env: () => Readonly<Record<string, string>>,
-  url: string,
+  install: Pick<GitInstall, 'url' | 'ref'>,
 ): Promise<{ readonly commit: string; readonly version: string | null }> {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-ccgui-update-'))
   try {
     const git = new CheckoutGit(run, dir, env)
     await git.must(['init', '--quiet'], '准备临时仓库失败')
     await git.must(
-      ['fetch', '--quiet', '--depth', '1', '--no-tags', '--', url, 'HEAD'],
+      ['fetch', '--quiet', '--depth', '1', '--no-tags', '--', install.url, install.ref ?? 'HEAD'],
       '拉取远端失败',
       FETCH_TIMEOUT_MS,
     )
@@ -109,7 +112,7 @@ export async function readGitInstall(
   env: () => Readonly<Record<string, string>>,
 ): Promise<GitState> {
   const installed: Revision = { version: install.version, commit: install.commit }
-  const head = await remoteHead(run, env, install.url)
+  const head = await remoteHead(run, env, install)
   const latest = { ...head, behind: 0, ahead: 0 }
   const order = compareVersions(head.version, install.version)
   if (order === null) return { state: 'blocked', blocked: 'no-version', installed, latest }
@@ -156,7 +159,9 @@ export async function installGit(
   install: GitInstall,
   target: { readonly name: string; readonly version: string; readonly commit: string },
 ): Promise<Application> {
-  const spec = `${install.base}#${target.commit}`
+  // A followed branch stays in the spec, so the profile keeps following it; the manager still checks
+  // that the expected version came in, which a branch moved on since the check would fail.
+  const spec = `${install.base}#${install.ref ?? target.commit}`
   const options = { enabled: install.enabled, expected: { name: target.name, version: target.version } }
   let result: unknown = await manager.installBundle(spec, options)
   const approvedBuilds = ownPendingBuilds(result, target.name)

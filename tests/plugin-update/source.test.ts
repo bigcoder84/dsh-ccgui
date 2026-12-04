@@ -10,6 +10,7 @@ describe('parseSource', () => {
       base: 'https://github.com/o/dsh-ccgui.git',
       url: 'https://github.com/o/dsh-ccgui.git',
       commit: COMMIT,
+      ref: null,
     })
     expect(parseSource('git+ssh://git@host/o/p.git#main')).toMatchObject({
       kind: 'git',
@@ -25,15 +26,32 @@ describe('parseSource', () => {
       base: 'github:bigcoder84/dsh-ccgui',
       url: 'https://github.com/bigcoder84/dsh-ccgui.git',
       commit: null,
+      ref: null,
     })
     expect(parseSource(`github:o/p.git#${COMMIT}`)).toEqual({
       kind: 'git',
       base: 'github:o/p.git',
       url: 'https://github.com/o/p.git',
       commit: COMMIT,
+      ref: null,
     })
     expect(parseSource('gitlab:o/p#main')).toMatchObject({ kind: 'git', url: 'https://gitlab.com/o/p.git' })
     expect(parseSource('bitbucket:o/p')).toMatchObject({ kind: 'git', url: 'https://bitbucket.org/o/p.git' })
+  })
+
+  it('reads the branch an install follows, which the update checks and keeps', () => {
+    expect(parseSource('github:bigcoder84/dsh-ccgui#dev/bigcoder84')).toEqual({
+      kind: 'git',
+      base: 'github:bigcoder84/dsh-ccgui',
+      url: 'https://github.com/bigcoder84/dsh-ccgui.git',
+      commit: null,
+      ref: 'dev/bigcoder84',
+    })
+    expect(parseSource('git+ssh://git@host/o/p.git#release-1.x')).toMatchObject({ commit: null, ref: 'release-1.x' })
+    // A pinned commit is no branch; neither is a semver range, a path option or what git reads as an option.
+    for (const fragment of [COMMIT, 'semver:^1.0.0', 'main&path:/pkg', '-oops', 'a..b', 'x y', '']) {
+      expect(parseSource(`github:o/p#${fragment}`)).toMatchObject({ kind: 'git', ref: null })
+    }
   })
 
   it('tells local links, npm versions and what it cannot update apart', () => {
