@@ -1,0 +1,60 @@
+tests/plugin-mode-route.test.ts
+  s_31b8b275e1e570::t_64f91b4228ec12 80
+src/plugin-update/route.ts
+  s_31b8b275e1e570::t_c3a9ab6613bc9f 1-110
+README.md
+  s_31b8b275e1e570::t_d28e1f83865b28 232
+src/plugin-update/index.ts
+  s_31b8b275e1e570::t_f4f9a05f2739ed 1-33
+src/plugin-update/checkout.ts
+  s_31b8b275e1e570::t_c3a9ab6613bc9f 1-188
+src/index.ts
+  s_31b8b275e1e570::t_6b5c87fb6efa7b 60,256-265
+src/client/index.tsx
+  s_31b8b275e1e570::t_f971768cbb81c1 25,299
+src/client/settings-register.ts
+  s_31b8b275e1e570::t_ae56c4ef2535eb 12,51,70
+  s_140ba000ee0ab8::t_0e0ad54bbb3e15 73,81
+src/client/settings-page.tsx
+  s_31b8b275e1e570::t_55b22b48c163c7 7-9,14,24-25,39,61-71,80,90,98,102-103,109
+tests/plugin-update/updater.test.ts
+  s_31b8b275e1e570::t_c3a9ab6613bc9f 1-251
+tests/client/plugin-update-section.test.tsx
+  s_31b8b275e1e570::t_c3a9ab6613bc9f 1-176
+src/client/plugin-update-section.tsx
+  s_31b8b275e1e570::t_bc795b5f969254 1-264
+src/plugin-update/updater.ts
+  s_31b8b275e1e570::t_0a1bd034593311 1-159
+src/constants.ts
+  s_31b8b275e1e570::t_bb827c975fa6e3 124-137
+src/plugin-update/run.ts
+  s_31b8b275e1e570::t_c3a9ab6613bc9f 1-53
+tests/plugin-update/route.test.ts
+  s_31b8b275e1e570::t_c3a9ab6613bc9f 1-141
+src/client/plugin-update-api.ts
+  s_31b8b275e1e570::t_c3a9ab6613bc9f 1-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "fa5b28752f9d898d8a529e4fbe32557197b6062f",
+  "prompts": {},
+  "sessions": {
+    "s_140ba000ee0ab8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "65f80abd-a6fe-4db3-98c3-13a88a2562e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    },
+    "s_31b8b275e1e570": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "336db7bd-fbbf-4f7d-95cd-f5cf6da117ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
