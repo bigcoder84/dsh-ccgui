@@ -1,0 +1,49 @@
+src/client/release-notes/v1.0.9.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-34
+src/client/release-notes/v1.0.8.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-34
+src/client/release-notes/v1.0.1.ts
+  s_b5bb97781d85dc::t_9be97a87ac7d0f 2
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1,3-30
+src/client/release-notes/v1.0.6.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-70
+src/client/release-notes/v1.0.10.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-38
+src/client/release-notes/v1.0.11.ts
+  s_b5bb97781d85dc::t_51d56e1601a6ac 31
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-18,23-26,28-30,32-34
+  s_b5bb97781d85dc::t_20bf3b9d293412 19-22,27
+src/client/release-notes/v1.0.5.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-64
+src/client/release-notes/v1.0.3.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-26
+src/client/release-notes/v1.0.2.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-73
+src/client/release-notes/v1.0.7.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-79
+src/client/release-notes/v1.0.0.ts
+  s_b5bb97781d85dc::t_9be97a87ac7d0f 2
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1,3-42
+src/client/release-notes/types.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-28
+src/client/release-notes/v1.0.4.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 1-55
+src/client/release-notes.ts
+  s_b5bb97781d85dc::t_5ef4457952ecd1 4-5,9-21,23,27-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "2bb7c2f8bf6929e23c9b6e08c07b4d866d88fabe",
+  "prompts": {},
+  "sessions": {
+    "s_b5bb97781d85dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "671de14d-110f-41c3-bd8f-0f65e9191109",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
