@@ -8,8 +8,10 @@
 import { Readable, Writable } from 'node:stream'
 import { client, methods, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
-import { ASYNC_TASK_NOTIFICATION, relayAsyncTasks } from './async-task-relay.ts'
-import { ASYNC_TASK_STOP_METHOD, ASYNC_TASKS_CLIENT_META, readAsyncTaskUpdate, readStopAnswer } from './async-tasks.ts'
+import { ASYNC_TASK_STOP_METHOD, readAsyncTaskUpdate, readStopAnswer } from './async-tasks.ts'
+import { CLIENT_EXTENSIONS_META } from './client-extensions.ts'
+import { ASYNC_TASK_NOTIFICATION, relayExtensionUpdates, SUBAGENT_NOTIFICATION } from './extension-relay.ts'
+import { readSubagentUpdate } from './subagent-updates.ts'
 import { readSteerOutcome, steeringParams, STEERING_METHOD } from './steering.ts'
 import type { AcpTransport, TransportHandlers } from './transport.ts'
 
@@ -181,7 +183,7 @@ function watchClose(child: SubprocessHandle, handlers: TransportHandlers): Until
 function connectAgent(child: SubprocessHandle, handlers: TransportHandlers) {
   return client({ name: 'dsh-ccgui' })
     .onNotification(methods.client.session.update, ({ params }) => {
-      handlers.onUpdate(params.update)
+      handlers.onUpdate(params.update, params.sessionId)
       return Promise.resolve()
     })
     .onNotification(
@@ -193,11 +195,20 @@ function connectAgent(child: SubprocessHandle, handlers: TransportHandlers) {
         return Promise.resolve()
       },
     )
+    .onNotification(
+      SUBAGENT_NOTIFICATION,
+      (params) => params,
+      ({ params }) => {
+        const update = readSubagentUpdate((params as { update?: unknown } | null)?.update)
+        if (update !== undefined) handlers.onSubagent?.(update)
+        return Promise.resolve()
+      },
+    )
     .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
     .connect(
       ndJsonStream(
         Writable.toWeb(child.stdin as Writable) as WritableStream<Uint8Array>,
-        (Readable.toWeb(child.stdout as Readable) as ReadableStream<Uint8Array>).pipeThrough(relayAsyncTasks()),
+        (Readable.toWeb(child.stdout as Readable) as ReadableStream<Uint8Array>).pipeThrough(relayExtensionUpdates()),
       ),
     ).agent
 }
@@ -280,7 +291,7 @@ export function openStdioTransport(spec: StdioTransportSpec, handlers: Transport
       untilClosed(
         agent.request(methods.agent.initialize, {
           protocolVersion: PROTOCOL_VERSION,
-          clientCapabilities: { _meta: ASYNC_TASKS_CLIENT_META },
+          clientCapabilities: { _meta: CLIENT_EXTENSIONS_META },
         }),
       ),
     ...sessionOperations(agent, untilClosed, turnStderr(child)),

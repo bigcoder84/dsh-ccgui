@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionUpdate } from '@agentclientprotocol/sdk'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { openStdioTransport } from '../src/stdio-transport.ts'
-import { ASYNC_TASKS_CLIENT_META } from '../src/async-tasks.ts'
+import { CLIENT_EXTENSIONS_META } from '../src/client-extensions.ts'
 import type { AsyncTaskUpdate } from '../src/async-tasks.ts'
 import type { AcpTransport } from '../src/transport.ts'
 import { FakeSubprocess, type FakeSubprocessOptions } from './fixtures/fake-subprocess.ts'
@@ -69,11 +69,12 @@ function open(
   const transport = openStdioTransport(
     { argv, cwd, env: {}, graceMs: 200, eofGraceMs: 500, spawn: spawnChild },
     {
-      onUpdate: (update) => {
+      onUpdate: (update, sessionId) => {
         updates.push(update)
-        order.push(update.sessionUpdate)
+        order.push(sessionId?.includes('-sub-') === true ? `sub:${update.sessionUpdate}` : update.sessionUpdate)
       },
       onAsyncTask: (task) => order.push(describeTask(task)),
+      onSubagent: (subagent) => order.push(`subagent:${subagent.kind}`),
       onPermission: () => Promise.resolve({ outcome: { outcome: 'selected', optionId: 'once' } }),
       onClosed: (error) => closed.push(error),
     },
@@ -111,6 +112,24 @@ describe('openStdioTransport', () => {
       'autonomous-turn-2:spawned',
       'agent_message_chunk',
       'autonomous-turn-2:completed',
+    ])
+    await transport.dispose()
+  })
+
+  it('asks for subagent sessions and reports a subagent’s work under its own session, in order', async () => {
+    const { transport, order, cwd } = open()
+    await transport.initialize()
+    const { sessionId } = await transport.newSession(cwd)
+    await transport.prompt(sessionId, text('SUBAGENT 1'))
+    expect(order).toEqual([
+      'subagent:spawned',
+      'sub:tool_call',
+      'sub:tool_call_update',
+      'sub:tool_call',
+      'sub:tool_call_update',
+      'sub:agent_message_chunk',
+      'subagent:ended',
+      'agent_message_chunk',
     ])
     await transport.dispose()
   })
@@ -336,7 +355,7 @@ describe('openStdioTransport over a scripted subprocess', () => {
     transport.cancel('s5')
     await expect.poll(() => fake.received.length).toBe(9)
     expect(fake.received.map(({ method, params }) => ({ method, params }))).toEqual([
-      { method: 'initialize', params: { protocolVersion: 1, clientCapabilities: { _meta: ASYNC_TASKS_CLIENT_META } } },
+      { method: 'initialize', params: { protocolVersion: 1, clientCapabilities: { _meta: CLIENT_EXTENSIONS_META } } },
       { method: 'session/new', params: { cwd: '/a', mcpServers: [] } },
       { method: 'session/resume', params: { sessionId: 's1', cwd: '/b', mcpServers: [] } },
       { method: 'session/load', params: { sessionId: 's2', cwd: '/c', mcpServers: [] } },

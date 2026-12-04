@@ -75,10 +75,18 @@ export class ToolMirror {
     return [...this.handedOff].filter((acpId) => !this.mirrors.has(acpId))
   }
 
-  apply(update: ToolCallUpdate, permission: boolean): void {
+  /**
+   * Take in one update of a call.
+   * @param update - the update.
+   * @param permission - whether the CLI is blocked on a question about the call.
+   * @param parentId - the card of the subagent that made it, when its session says so
+   *   rather than the call itself.
+   */
+  apply(update: ToolCallUpdate, permission: boolean, parentId?: string): void {
     const previous = this.tools.get(update.toolCallId)
     const merged = mergeToolUpdate(previous, update, this.options.mintCallId)
-    const { record, parent } = this.joined(previous, permission ? { ...merged, permissionRequested: true } : merged)
+    const tagged = parentId === undefined ? merged : { ...merged, parentId }
+    const { record, parent } = this.joined(previous, permission ? { ...tagged, permissionRequested: true } : tagged)
     this.tools = new Map([...this.tools, [record.acpId, record]])
     this.callIds = new Map([...this.callIds, [record.callId, record.acpId]])
     // A subagent's calls show in its own card, which waits for the subagent and answers its

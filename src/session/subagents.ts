@@ -18,6 +18,17 @@ const SUBAGENT_TASK_TYPE = 'subagent'
  */
 const HANDBACK_TITLE = 'SubagentHandback'
 
+/** Marks the id of the card that stands for a subagent reported as a session of its own. */
+const CARD_PREFIX = 'subagent:'
+
+/**
+ * @param sessionId - the subagent's own session id.
+ * @returns the id of the card that stands for it among the parent's calls.
+ */
+export function subagentCardId(sessionId: string): string {
+  return `${CARD_PREFIX}${sessionId}`
+}
+
 /** Ended subagents kept for the task bar; the oldest go first. */
 const KEPT_ENDED = 20
 
@@ -100,6 +111,11 @@ export class SubagentLog {
     const own = this.entries.get(record.acpId)
     if (own !== undefined) {
       this.settle(own, record)
+      return
+    }
+    // A subagent with a session of its own shows from its start, before its first step.
+    if (parent === undefined && record.acpId.startsWith(CARD_PREFIX) && !isFinished(record)) {
+      this.put(this.start(record))
       return
     }
     if (parent === undefined) return

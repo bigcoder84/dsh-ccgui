@@ -1,17 +1,23 @@
 /**
- * Carries the CLI's `asyncTasks` updates past the ACP SDK. The SDK checks every
- * `session/update` against the core schema before any handler runs and drops the
- * extension's kinds as invalid. This stream sits between the CLI's stdout and the SDK and
- * renames just those notifications to a method of this plugin's own, which the SDK hands to
- * a handler unchecked. Going through the SDK, rather than around it, keeps them in order
- * with the updates around them: a turn's end must not overtake its last words.
- * @module dsh-ccgui/async-task-relay
+ * Carries the CLI's extension updates past the ACP SDK: `asyncTasks` and native subagent
+ * sessions. The SDK checks every `session/update` against the core schema before any
+ * handler runs and drops those kinds as invalid. This stream sits between the CLI's stdout
+ * and the SDK and renames just those notifications to methods of this plugin's own, which
+ * the SDK hands to a handler unchecked. Going through the SDK, rather than around it, keeps
+ * them in order with the updates around them: a turn's end must not overtake its last words.
+ * @module dsh-ccgui/extension-relay
  */
 
 import { ASYNC_TASK_UPDATE_PREFIX } from './async-tasks.ts'
+import { SUBAGENT_UPDATE_KINDS } from './subagent-updates.ts'
 
-/** The method the extension's updates arrive under once renamed. */
+/** The method the `asyncTasks` updates arrive under once renamed. */
 export const ASYNC_TASK_NOTIFICATION = '_ccgui/async_task'
+/** The method a subagent's start and end arrive under once renamed. */
+export const SUBAGENT_NOTIFICATION = '_ccgui/subagent'
+
+/** Only a line naming one of these can hold an update to rename. */
+const MARKERS = [ASYNC_TASK_UPDATE_PREFIX, 'subagent_']
 
 const SESSION_UPDATE = 'session/update'
 const NEWLINE = 0x0a
@@ -23,21 +29,22 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null
 }
 
-function isAsyncTaskUpdate(message: unknown): boolean {
-  if (!isRecord(message) || message.method !== SESSION_UPDATE || !isRecord(message.params)) return false
+/** The method an update goes on under, or undefined for one the SDK takes as it is. */
+function renamedMethod(message: unknown): string | undefined {
+  if (!isRecord(message) || message.method !== SESSION_UPDATE || !isRecord(message.params)) return undefined
   const { update } = message.params
-  return isRecord(update) && typeof update.sessionUpdate === 'string'
-    ? update.sessionUpdate.startsWith(ASYNC_TASK_UPDATE_PREFIX)
-    : false
+  if (!isRecord(update) || typeof update.sessionUpdate !== 'string') return undefined
+  if (update.sessionUpdate.startsWith(ASYNC_TASK_UPDATE_PREFIX)) return ASYNC_TASK_NOTIFICATION
+  return SUBAGENT_UPDATE_KINDS.has(update.sessionUpdate) ? SUBAGENT_NOTIFICATION : undefined
 }
 
 /**
- * One line as it goes on to the SDK. Most lines are never parsed: only one naming the
+ * One line as it goes on to the SDK. Most lines are never parsed: only one naming an
  * extension can be one of its updates.
  */
 function relayLine(line: Uint8Array): Uint8Array {
   const text = decoder.decode(line)
-  if (!text.includes(ASYNC_TASK_UPDATE_PREFIX)) return line
+  if (!MARKERS.some((marker) => text.includes(marker))) return line
   let message: unknown
   try {
     message = JSON.parse(text)
@@ -45,8 +52,9 @@ function relayLine(line: Uint8Array): Uint8Array {
     // Not JSON after all; the SDK reports a malformed line itself.
     return line
   }
-  if (!isAsyncTaskUpdate(message)) return line
-  return encoder.encode(`${JSON.stringify({ ...(message as object), method: ASYNC_TASK_NOTIFICATION })}\n`)
+  const method = renamedMethod(message)
+  if (method === undefined) return line
+  return encoder.encode(`${JSON.stringify({ ...(message as object), method })}\n`)
 }
 
 function joinBytes(parts: readonly Uint8Array[]): Uint8Array {
@@ -63,7 +71,7 @@ function joinBytes(parts: readonly Uint8Array[]): Uint8Array {
  * across chunks; a line still incomplete when the CLI stops goes on as it is.
  * @returns a transform from the CLI's stdout to the SDK's input.
  */
-export function relayAsyncTasks(): TransformStream<Uint8Array, Uint8Array> {
+export function relayExtensionUpdates(): TransformStream<Uint8Array, Uint8Array> {
   let partial: readonly Uint8Array[] = []
   return new TransformStream({
     transform(chunk, controller) {

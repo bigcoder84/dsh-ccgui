@@ -9,6 +9,7 @@ import type {
   StopReason,
 } from '@agentclientprotocol/sdk'
 import type { AsyncTaskUpdate } from '../../src/async-tasks.ts'
+import type { SubagentUpdate } from '../../src/subagent-updates.ts'
 import type { AcpTransport, PromptOutcome, SessionInfo, SteerOutcome, TransportHandlers } from '../../src/transport.ts'
 
 /** Script for one `session/prompt`: drive the fake, then return the stop reason, with usage if it matters. */
@@ -157,9 +158,18 @@ export class FakeTransport implements AcpTransport {
   /**
    * Send one `session/update` to the session.
    * @param update - the update.
+   * @param sessionId - the session it is about, when it is a subagent's.
    */
-  update(update: SessionUpdate): void {
-    this.handlers.onUpdate(update)
+  update(update: SessionUpdate, sessionId?: string): void {
+    this.handlers.onUpdate(update, sessionId)
+  }
+
+  /**
+   * Report that a subagent started or ended.
+   * @param update - the update.
+   */
+  subagent(update: SubagentUpdate): void {
+    this.handlers.onSubagent?.(update)
   }
 
   /**
@@ -176,7 +186,7 @@ export class FakeTransport implements AcpTransport {
    * @returns the answer.
    */
   async askPermission(
-    request: Pick<RequestPermissionRequest, 'toolCall' | 'options'>,
+    request: Pick<RequestPermissionRequest, 'toolCall' | 'options'> & { sessionId?: string },
   ): Promise<RequestPermissionResponse> {
     const answer = await this.handlers.onPermission({ sessionId: 'acp-1', ...request })
     this.permissionAnswers.push(answer)

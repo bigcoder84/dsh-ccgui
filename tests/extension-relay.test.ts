@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ASYNC_TASK_NOTIFICATION, relayAsyncTasks } from '../src/async-task-relay.ts'
+import { ASYNC_TASK_NOTIFICATION, relayExtensionUpdates, SUBAGENT_NOTIFICATION } from '../src/extension-relay.ts'
 
 const encoder = new TextEncoder()
 
@@ -10,7 +10,7 @@ async function relay(chunks: readonly (string | Uint8Array)[]): Promise<string> 
       controller.close()
     },
   })
-  const reader = source.pipeThrough(relayAsyncTasks()).getReader()
+  const reader = source.pipeThrough(relayExtensionUpdates()).getReader()
   const decoder = new TextDecoder()
   let out = ''
   for (let next = await reader.read(); !next.done; next = await reader.read()) out += decoder.decode(next.value)
@@ -20,7 +20,17 @@ async function relay(chunks: readonly (string | Uint8Array)[]): Promise<string> 
 const line = (method: string, update: object): string =>
   `${JSON.stringify({ jsonrpc: '2.0', method, params: { sessionId: 's', update } })}\n`
 
-describe('async task relay', () => {
+describe('extension relay', () => {
+  it('renames a subagent’s start and end, and leaves its other updates alone', async () => {
+    const spawned = line('session/update', { sessionUpdate: 'subagent_spawned', subagentSessionId: 'c', name: 'n' })
+    const ended = line('session/update', { sessionUpdate: 'subagent_state_update', subagentSessionId: 'c' })
+    const other = line('session/update', { sessionUpdate: 'subagent_update', subagentSessionId: 'c' })
+    const out = (await relay([spawned + ended + other])).split('\n')
+    expect(JSON.parse(out[0] as string)).toMatchObject({ method: SUBAGENT_NOTIFICATION, params: { sessionId: 's' } })
+    expect(JSON.parse(out[1] as string)).toMatchObject({ method: SUBAGENT_NOTIFICATION })
+    expect(out[2]).toBe(other.trimEnd())
+  })
+
   it('renames the extension updates and passes everything else unchanged', async () => {
     const text = line('session/update', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi' } })
     const task = line('session/update', {

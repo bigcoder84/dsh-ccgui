@@ -2,16 +2,11 @@
  * The `asyncTasks` extension: work a CLI keeps running after its turn ends — a command it
  * sent to the background, a monitor — and the turns it starts on its own when such work
  * finishes. Core ACP has no such updates. The Claude adapter sends them, under the
- * JetBrains AIR profile, to a client that asks for them in `initialize`. The SDK rejects
- * them as unknown `session/update` kinds, so they are read off the wire (see
- * `extension-tap.ts`) and checked here field by field.
+ * JetBrains AIR profile, to a client that asks for them in `initialize` (see
+ * `client-extensions.ts`). The SDK rejects them as unknown `session/update` kinds, so they
+ * are renamed on the wire (see `extension-relay.ts`) and checked here field by field.
  * @module dsh-ccgui/async-tasks
  */
-
-/** Asks for the updates; goes in the `_meta` of `initialize`'s client capabilities. */
-export const ASYNC_TASKS_CLIENT_META = {
-  jetbrains: { air: { version: 1, capabilities: ['asyncTasks'] } },
-} as const
 
 /** The extension request that stops one task, or interrupts a turn the CLI started on its own. */
 export const ASYNC_TASK_STOP_METHOD = '_session/async_task/stop'

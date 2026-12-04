@@ -14,16 +14,22 @@ import type {
   Usage,
 } from '@agentclientprotocol/sdk'
 import type { AsyncTaskUpdate } from './async-tasks.ts'
+import type { SubagentUpdate } from './subagent-updates.ts'
 import type { SteerOutcome } from './steering.ts'
 
 export type { SteerOutcome } from './steering.ts'
 
 /** Callbacks from the CLI to its session. */
 export interface TransportHandlers {
-  /** One `session/update` notification. */
-  onUpdate(update: SessionUpdate): void
+  /**
+   * One `session/update` notification.
+   * @param sessionId - the session it is about, which is a subagent's for its work.
+   */
+  onUpdate(update: SessionUpdate, sessionId?: string): void
   /** One update of the `asyncTasks` extension, in order with the `session/update`s around it. */
   onAsyncTask?(update: AsyncTaskUpdate): void
+  /** A subagent started or ended, in order with the `session/update`s around it. */
+  onSubagent?(update: SubagentUpdate): void
   /** One `session/request_permission` request; the CLI blocks until this settles. */
   onPermission(request: RequestPermissionRequest): Promise<RequestPermissionResponse>
   /** The process or connection ended, expectedly or not. */

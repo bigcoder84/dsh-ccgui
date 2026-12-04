@@ -8,12 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import type {
-  ContentBlock as AcpContentBlock,
-  RequestPermissionRequest,
-  RequestPermissionResponse,
-  SessionUpdate,
-} from '@agentclientprotocol/sdk'
+import type { ContentBlock as AcpContentBlock } from '@agentclientprotocol/sdk'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { RequestMessage, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { abortable } from './abortable.ts'
@@ -33,9 +28,10 @@ import { CliSettings } from './session/cli-settings.ts'
 import type { ModelTarget } from './session/model-state.ts'
 import { errorMessage } from './session/outcomes.ts'
 import type { ReplayFields } from './session/outcomes.ts'
-import { CANCELLED, PermissionQueue } from './session/permission-queue.ts'
+import { PermissionQueue } from './session/permission-queue.ts'
 import type { PtcWrap } from './session/ptc-call.ts'
 import { readStep } from './session/read-step.ts'
+import { CliInbox } from './session/cli-inbox.ts'
 import { SubagentLog } from './session/subagents.ts'
 import { startHint } from './session/start-hint.ts'
 import { ToolMirror } from './session/tool-mirror.ts'
@@ -78,22 +74,14 @@ export class CliSession {
   private readonly readings = new UsageReadings()
   private readonly background: BackgroundWork
   private readonly subagents = new SubagentLog()
+  private readonly inbox: CliInbox
 
   constructor(private readonly options: CliSessionOptions) {
     this.label = options.label
     this.startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS
     this.seen = options.sentMessageIds ?? new Set()
     this.settings = new CliSettings(options)
-    this.tools = new ToolMirror({
-      mintCallId: options.mintCallId ?? (() => `cli-${randomUUID()}`),
-      settleMs: options.toolSettleMs ?? DEFAULT_TOOL_SETTLE_MS,
-      onReady: (acpId) => {
-        this.events.push({ type: 'tool-ready', acpId })
-      },
-      onRecord: (record, parent) => {
-        this.subagents.observe(record, parent)
-      },
-    })
+    this.tools = this.createTools()
     this.turns = new TurnQueue({
       target: () => {
         const { transport, acpSessionId } = this
@@ -118,11 +106,32 @@ export class CliSession {
       },
       cancelGraceMs: options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS,
     })
+    this.inbox = new CliInbox({
+      events: this.events,
+      tools: this.tools,
+      permissions: this.permissions,
+      settings: this.settings,
+      readings: this.readings,
+      reading: () => this.turns.active && !this.turns.cancelling,
+    })
     this.background = new BackgroundWork({
       turns: this.turns,
       target: () => this.target(),
       ...(options.onAutonomousTurn === undefined ? {} : { onAutonomousTurn: options.onAutonomousTurn }),
       ...(options.onError === undefined ? {} : { onError: options.onError }),
+    })
+  }
+
+  private createTools(): ToolMirror {
+    return new ToolMirror({
+      mintCallId: this.options.mintCallId ?? (() => `cli-${randomUUID()}`),
+      settleMs: this.options.toolSettleMs ?? DEFAULT_TOOL_SETTLE_MS,
+      onReady: (acpId) => {
+        this.events.push({ type: 'tool-ready', acpId })
+      },
+      onRecord: (record, parent) => {
+        this.subagents.observe(record, parent)
+      },
     })
   }
 
@@ -407,11 +416,16 @@ export class CliSession {
     const { acpSessionId, reattachFailed, acceptsImages, acceptsSteering } = await openSession({
       openTransport: this.options.openTransport,
       handlers: {
-        onUpdate: (update) => this.handleUpdate(update),
+        onUpdate: (update, sessionId) => {
+          this.inbox.update(update, sessionId)
+        },
+        onSubagent: (update) => {
+          this.inbox.subagent(update)
+        },
         onAsyncTask: (update) => {
           this.background.observe(update)
         },
-        onPermission: (request) => this.handlePermission(request),
+        onPermission: (request) => this.inbox.permission(request),
         onClosed: (error) => this.handleClosed(error),
       },
       cwd: this.options.cwd,
@@ -434,49 +448,6 @@ export class CliSession {
       notice: true,
       text: `（${this.label} 无法恢复之前的会话，已开始新会话，它不记得之前的内容。）\n\n`,
     })
-  }
-
-  private handleUpdate(update: SessionUpdate): void {
-    if (update.sessionUpdate === 'config_option_update') {
-      this.settings.observe(update.configOptions)
-      return
-    }
-    if (update.sessionUpdate === 'usage_update') {
-      this.readings.observeContext(update)
-      return
-    }
-    // Outside a turn nothing is reading, and stale output would surface in the next
-    // turn. While cancelling, the user has already left this turn behind.
-    if (!this.turns.active || this.turns.cancelling) return
-    switch (update.sessionUpdate) {
-      case 'agent_message_chunk':
-      case 'agent_thought_chunk':
-        if (update.content.type === 'text') {
-          const type = update.sessionUpdate === 'agent_message_chunk' ? 'text' : 'reasoning'
-          this.events.push({ type, text: update.content.text })
-        }
-        return
-      case 'tool_call':
-        this.tools.reopen(update.toolCallId)
-        this.tools.apply(update, false)
-        return
-      case 'tool_call_update':
-        if (!this.tools.isClaimed(update.toolCallId)) this.tools.apply(update, false)
-        return
-      default:
-    }
-  }
-
-  private handlePermission(request: RequestPermissionRequest): Promise<RequestPermissionResponse> {
-    if (!this.turns.active || this.turns.cancelling) return Promise.resolve(CANCELLED)
-    const { toolCall, options } = request
-    const { promise, resolve } = Promise.withResolvers<RequestPermissionResponse>()
-    this.permissions.add({ acpId: toolCall.toolCallId, options, resolve })
-    // Its mirror may have been skipped earlier. Asking again reopens the call, and
-    // its later updates must reach the new mirror.
-    this.tools.reopen(toolCall.toolCallId)
-    this.tools.apply(toolCall, true)
-    return promise
   }
 
   private handleClosed(error: Error): void {

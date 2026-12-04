@@ -8,9 +8,10 @@
 //   BACKGROUND <ms>  start a background task, end the turn, and after <ms> finish the task
 //                  and run a follow-up turn of its own, as the Claude adapter does. Task
 //                  updates go out only to a client that asked for `asyncTasks`.
-//   SUBAGENT <ms>  run a subagent as claude-agent-acp reports one: its own call stays pending
-//                  while two commands it makes, <ms> apart, name it as their parent, then it
-//                  hands back a report
+//   SUBAGENT <ms>  run a subagent that makes two commands, <ms> apart, then reports. To a
+//                  client that asked for `nativeSubagentSessions` it is a session of its own,
+//                  as claude-agent-acp and codex-acp report one; otherwise its calls come in
+//                  the parent's session naming its pending call as their parent
 //   CRASH          exit with code 3
 //   WHICH MODEL    report the selected model
 //   WHICH SPEED    report whether fast mode is on, as the turn would run
@@ -77,6 +78,7 @@ let nextRequestId = 1000
 let nextToolId = 1
 let cancelTurn
 let asyncTasks = false
+let nativeSubagents = false
 let nextTaskId = 1
 /** Running background tasks and follow-up turns, by task id, with how to stop each. */
 const tasks = new Map()
@@ -260,7 +262,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function subagentStep(sessionId, parentToolUseId, command, ms) {
   const toolCallId = `tool-${nextToolId++}`
   update(sessionId, {
-    _meta: { claudeCode: { toolName: 'Bash', parentToolUseId } },
+    ...(parentToolUseId === undefined ? {} : { _meta: { claudeCode: { toolName: 'Bash', parentToolUseId } } }),
     sessionUpdate: 'tool_call',
     toolCallId,
     title: command,
@@ -277,7 +279,26 @@ async function subagentStep(sessionId, parentToolUseId, command, ms) {
   })
 }
 
+/** The form both adapters use for a client that asks: the subagent is a session of its own. */
+async function nativeSubagent(sessionId, ms) {
+  const childId = `${sessionId}-sub-${nextToolId++}`
+  update(sessionId, {
+    sessionUpdate: 'subagent_spawned',
+    subagentSessionId: childId,
+    name: 'Run checks',
+    task: 'run the checks',
+    capabilities: {},
+  })
+  await subagentStep(childId, undefined, 'npm test', ms)
+  await subagentStep(childId, undefined, 'npm run lint', ms)
+  say(childId, 'fake checks all pass')
+  update(sessionId, { sessionUpdate: 'subagent_state_update', subagentSessionId: childId, state: 'completed' })
+  say(sessionId, 'subagent says all checks pass')
+  return 'end_turn'
+}
+
 async function subagent(sessionId, ms) {
+  if (nativeSubagents) return nativeSubagent(sessionId, ms)
   const agentId = `tool-${nextToolId++}`
   update(sessionId, {
     _meta: { claudeCode: { toolName: 'Agent' }, jetbrains: { air: { version: 1, subagent: true } } },
@@ -380,6 +401,8 @@ async function handleRequest({ id, method, params }) {
   switch (method) {
     case 'initialize':
       asyncTasks = params.clientCapabilities?._meta?.jetbrains?.air?.capabilities?.includes('asyncTasks') === true
+      nativeSubagents =
+        params.clientCapabilities?._meta?.jetbrains?.air?.capabilities?.includes('nativeSubagentSessions') === true
       return respond(id, { protocolVersion: 1, agentCapabilities: capabilities, authMethods: [] })
     case 'session/new': {
       const sessionId = `fake-${sessions.size + 1}`
