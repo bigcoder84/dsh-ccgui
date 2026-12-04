@@ -5,6 +5,7 @@
  */
 
 import type { ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk'
+import { appendOutput, readTerminalReport } from './terminal-output.ts'
 
 /** ACP tool-call lifecycle states. */
 type ToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed'
@@ -39,6 +40,10 @@ export interface ToolRecord {
   readonly permissionRequested: boolean
   /** The call of the subagent that made this call, when a subagent made it. */
   readonly parentId?: string
+  /** What a command wrote, when the CLI reports it through the terminal extension. */
+  readonly terminalOutput?: string
+  /** How a command ended, from the terminal extension; null when it ended without a code. */
+  readonly exitCode?: number | null
 }
 
 /** Arguments recorded on the harness `tool/call` event. */
@@ -89,8 +94,11 @@ export function mergeToolUpdate(
   }
   const diffs = diffsOf(update.content ?? [])
   const parentId = parentOf(update)
+  const terminal = readTerminalReport(update._meta)
   return {
     ...base,
+    ...(terminal?.chunk === undefined ? {} : { terminalOutput: appendOutput(base.terminalOutput ?? '', terminal) }),
+    ...(terminal?.exitCode === undefined ? {} : { exitCode: terminal.exitCode }),
     ...(update.title != null ? { title: update.title } : {}),
     ...(update.kind != null ? { kind: update.kind } : {}),
     ...(update.status != null ? { status: update.status } : {}),
@@ -201,6 +209,19 @@ function textOf(content: readonly ToolCallContent[]): string {
     .join('\n')
 }
 
+/** A terminal writes `\r\n`, and a card shows a line break once. */
+function terminalText(output: string | undefined): string {
+  return (output ?? '').replaceAll('\r\n', '\n').trimEnd()
+}
+
+/**
+ * claude-agent-acp leaves the text out of a read that names its files once the client is AIR,
+ * which this plugin declares for background work; the paths are what is left to show.
+ */
+function readSummary(record: ToolRecord): string | undefined {
+  return record.kind === 'read' && record.locations.length > 0 ? `Read ${record.locations.join(', ')}` : undefined
+}
+
 function rawOutputText(rawOutput: unknown): string | undefined {
   if (rawOutput === undefined || rawOutput === null) return undefined
   if (typeof rawOutput === 'string') return rawOutput
@@ -219,7 +240,16 @@ export function toolOutcome(record: ToolRecord): ToolOutcome {
   // A permission request reports a diff before anything is written, so on a failure
   // the diff says nothing about what happened.
   const editSummary = failed || diffs.length === 0 ? undefined : `Edited ${diffs.map((diff) => diff.path).join(', ')}`
-  const text = textOf(record.content) || editSummary || rawOutputText(record.rawOutput) || NO_OUTPUT
+  const output =
+    textOf(record.content) ||
+    editSummary ||
+    terminalText(record.terminalOutput) ||
+    rawOutputText(record.rawOutput) ||
+    readSummary(record) ||
+    NO_OUTPUT
+  const { exitCode } = record
+  const text =
+    exitCode === undefined || exitCode === null || exitCode === 0 ? output : `${output}\n(exit code ${exitCode})`
   return { text, failed, diffs }
 }
 

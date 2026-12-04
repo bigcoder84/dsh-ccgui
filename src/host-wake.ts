@@ -36,15 +36,16 @@ export interface WakeDeps {
  * @param deps - the harness facilities.
  * @param sessionId - the harness session.
  * @param reason - why the CLI went back to work, for the user.
+ * @returns whether the harness took the wake-up.
  */
-export function wakeHost(deps: WakeDeps, sessionId: string, reason: string): void {
+export function wakeHost(deps: WakeDeps, sessionId: string, reason: string): boolean {
   try {
-    if (!wakeForCliTurn(deps.getAgent(sessionId as SessionId), reason)) {
-      deps.warn(`ccgui: ${sessionId} is not loaded; the CLI's own turn shows with the next prompt`)
-    }
+    if (wakeForCliTurn(deps.getAgent(sessionId as SessionId), reason)) return true
+    deps.warn(`ccgui: ${sessionId} is not loaded; the CLI's own turn shows with the next prompt`)
   } catch (error: unknown) {
     deps.warn(`ccgui: could not wake ${sessionId} for the CLI's own turn: ${String(error)}`)
   }
+  return false
 }
 
 /**

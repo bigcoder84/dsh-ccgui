@@ -22,6 +22,7 @@ describe('asyncTasks extension', () => {
       taskType: 'shell',
       description: 'Run simulated build in background',
       canStop: true,
+      toolCallId: 'toolu_01',
     })
     expect(
       readAsyncTaskUpdate({ sessionUpdate: 'async_task_progress', asyncTaskId: 'b1', outputFilePath: '/tmp/x' }),

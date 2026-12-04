@@ -12,6 +12,7 @@ import { whileEnabled } from './feature-settings.ts'
 import type { FeatureId, FeatureSettings } from './feature-settings.ts'
 import { SETTINGS_TITLE, SettingsIcon, SettingsPage } from './settings-page.tsx'
 import type { UsageStore } from './usage/index.ts'
+import type { BackgroundSettingsApi } from './background/index.ts'
 
 /** What the two root slots used here accept; both are lists keyed by `id`. */
 interface SettingsRegistration {
@@ -45,6 +46,7 @@ export interface SettingsPages {
   readonly cliSwitches: CliSwitches
   readonly commitSettings?: CommitSettingsApi | undefined
   readonly usage?: UsageStore | undefined
+  readonly backgroundSettings?: BackgroundSettingsApi | undefined
 }
 
 /** The section and its navigation icon share this id; the icon slot matches it against sections. */
@@ -66,7 +68,7 @@ function isDisposable(value: unknown): value is Disposable {
  *   AI commit message settings and the quota rings.
  */
 export function registerSettingsPage(ctx: SettingsContext, settings: FeatureSettings, pages: SettingsPages): void {
-  const { cliPrefs, cliSwitches, commitSettings, usage } = pages
+  const { cliPrefs, cliSwitches, commitSettings, usage, backgroundSettings } = pages
   ctx.slots.inject('settings.section', () =>
     ctx.slots.register(
       {
@@ -74,7 +76,7 @@ export function registerSettingsPage(ctx: SettingsContext, settings: FeatureSett
         id: SETTINGS_SECTION_ID,
         order: SETTINGS_ORDER,
         label: SETTINGS_TITLE,
-        inject: () => ({ settings, cliPrefs, cliSwitches, commitSettings, usage }),
+        inject: () => ({ settings, cliPrefs, cliSwitches, commitSettings, usage, backgroundSettings }),
       },
       SettingsPage,
     ),

@@ -37,7 +37,7 @@ describe('BackgroundTasks', () => {
     expect(tasks.apply(spawned('b1', 'shell', 'npm run build'))).toBeUndefined()
     time.advance(500)
     expect(tasks.apply({ kind: 'progress', id: 'b1', description: 'building' })).toBeUndefined()
-    expect(tasks.apply(state('b1', 'failed', 'exit 1'))).toBeUndefined()
+    expect(tasks.apply(state('b1', 'failed', 'exit 1'))).toEqual({ type: 'finished', taskId: 'b1', state: 'failed' })
     expect(tasks.list).toEqual([
       {
         id: 'b1',
@@ -51,6 +51,14 @@ describe('BackgroundTasks', () => {
         summary: 'exit 1',
       },
     ])
+  })
+
+  it('keeps the tool call that started a task, and signals its end only once', () => {
+    const tasks = new BackgroundTasks()
+    tasks.apply({ kind: 'spawned', id: 'b1', name: 'build', taskType: 'shell', canStop: true, toolCallId: 'exec-1' })
+    expect(tasks.list[0]?.toolCallId).toBe('exec-1')
+    expect(tasks.apply(state('b1', 'completed'))).toEqual({ type: 'finished', taskId: 'b1', state: 'completed' })
+    expect(tasks.apply(state('b1', 'completed'))).toBeUndefined()
   })
 
   it('signals the turn the CLI starts after a task ends, naming that task', () => {

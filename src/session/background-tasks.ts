@@ -22,12 +22,18 @@ export interface BackgroundTask {
   readonly startedAt: number
   readonly endedAt?: number
   readonly summary?: string
+  /** The tool call that started it, whose later updates carry its output. */
+  readonly toolCallId?: string
 }
 
-/** What an update means for the CLI's turns. */
+/**
+ * What an update means for the CLI's turns: a turn of its own started or ended, or a task
+ * of any other kind finished, which may call for a turn the CLI does not start itself.
+ */
 export type TurnSignal =
   | { readonly type: 'started'; readonly taskId: string; readonly reason: string }
   | { readonly type: 'ended'; readonly taskId: string; readonly state: AsyncTaskState }
+  | { readonly type: 'finished'; readonly taskId: string; readonly state: AsyncTaskState }
 
 /** Finished tasks kept for the task bar; the oldest go first. */
 const KEPT_FINISHED = 20
@@ -105,6 +111,7 @@ export class BackgroundTasks {
       state: 'running',
       canStop: update.canStop,
       startedAt: this.now(),
+      ...(update.toolCallId === undefined ? {} : { toolCallId: update.toolCallId }),
     }
     // A repeated spawn re-announces a task; it keeps its place in the list.
     const known = this.tasks.some((existing) => existing.id === task.id)
@@ -128,7 +135,7 @@ export class BackgroundTasks {
     if (update.state === 'running' || before.state !== 'running') return undefined
     if (!isTurn(settled)) {
       this.lastEnded = settled
-      return undefined
+      return { type: 'finished', taskId: settled.id, state: update.state }
     }
     return { type: 'ended', taskId: settled.id, state: update.state }
   }

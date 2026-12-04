@@ -1,12 +1,15 @@
 /**
  * The background task routes, under `/dsh-ccgui/background`: the composer's task bar lists
- * a session's CLI tasks and stops one, and the session list asks which sessions have work
- * running. Like the other routes, the harness's web server leaves authentication to each
- * route, so every request first asks `connection` for a rejection.
+ * a session's CLI tasks and stops one, the session list asks which sessions have work
+ * running, and the settings page reads and saves the background settings. Like the other
+ * routes, the harness's web server leaves authentication to each route, so every request
+ * first asks `connection` for a rejection.
  * @module dsh-ccgui/background-route
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { asBackgroundSettings } from './background-settings.ts'
+import type { BackgroundSettings } from './background-settings.ts'
 import { BACKGROUND_OPERATIONS, BACKGROUND_ROUTE_PREFIX } from './constants.ts'
 import { BodyTooLarge, isObject, isText, messageOf, readJson, sendJson } from './route-json.ts'
 import type { BackgroundTask } from './session/background-tasks.ts'
@@ -16,6 +19,21 @@ export interface BackgroundRoutes {
   backgroundTasksFor(sessionId: string, provider: string): readonly BackgroundTask[]
   stopBackgroundTask(sessionId: string, provider: string, taskId: string): Promise<boolean>
   runningBackgroundTasks(): Readonly<Record<string, number>>
+}
+
+/** Where the settings are kept. */
+export interface BackgroundSettingsAccess {
+  current(): BackgroundSettings
+  save(next: BackgroundSettings): Promise<void>
+}
+
+/** The method each operation takes. */
+const METHODS: Readonly<Record<string, 'GET' | 'POST'>> = {
+  [BACKGROUND_OPERATIONS.list]: 'POST',
+  [BACKGROUND_OPERATIONS.stop]: 'POST',
+  [BACKGROUND_OPERATIONS.running]: 'GET',
+  [BACKGROUND_OPERATIONS.settings]: 'GET',
+  [BACKGROUND_OPERATIONS.save]: 'POST',
 }
 
 /** The parts of the harness's `webServer` and `connection` services this module uses. */
@@ -78,15 +96,38 @@ async function answerPost(
   }
 }
 
+async function saveSettings(settings: BackgroundSettingsAccess, req: IncomingMessage, res: ServerResponse) {
+  const next = asBackgroundSettings(await readJson(req, MAX_BODY_BYTES))
+  if (next === undefined) {
+    sendJson(res, 400, { success: false, error: '设置格式不正确' })
+    return
+  }
+  try {
+    await settings.save(next)
+    sendJson(res, 200, { success: true, data: settings.current() })
+  } catch (error: unknown) {
+    sendJson(res, 500, { success: false, error: `保存设置失败：${messageOf(error)}` })
+  }
+}
+
+/** The answer to a GET, which reads and needs no body. */
+function readAnswer(routes: BackgroundRoutes, operation: string, settings: BackgroundSettingsAccess): unknown {
+  return operation === BACKGROUND_OPERATIONS.settings
+    ? settings.current()
+    : { running: routes.runningBackgroundTasks() }
+}
+
 /**
  * Build the handler for the background task routes.
  * @param routes - the session registry.
  * @param connection - the harness's trust check.
+ * @param settings - where the background settings are kept.
  * @returns the request handler.
  */
 export function backgroundHandler(
   routes: BackgroundRoutes,
   connection: BackgroundConnection,
+  settings: BackgroundSettingsAccess,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
     const rejection = connection.requestRejection(req)
@@ -95,12 +136,8 @@ export function backgroundHandler(
       return
     }
     const operation = operationOf(req)
-    const method = operation === BACKGROUND_OPERATIONS.running ? 'GET' : 'POST'
-    if (
-      operation !== BACKGROUND_OPERATIONS.running &&
-      operation !== BACKGROUND_OPERATIONS.list &&
-      operation !== BACKGROUND_OPERATIONS.stop
-    ) {
+    const method = METHODS[operation]
+    if (method === undefined) {
       sendJson(res, 404, { success: false, error: '没有这个操作' })
       return
     }
@@ -109,11 +146,12 @@ export function backgroundHandler(
       return
     }
     if (method === 'GET') {
-      sendJson(res, 200, { success: true, data: { running: routes.runningBackgroundTasks() } })
+      sendJson(res, 200, { success: true, data: readAnswer(routes, operation, settings) })
       return
     }
     try {
-      await answerPost(routes, operation, req, res)
+      if (operation === BACKGROUND_OPERATIONS.save) await saveSettings(settings, req, res)
+      else await answerPost(routes, operation, req, res)
     } catch (error: unknown) {
       const tooLarge = error instanceof BodyTooLarge
       sendJson(res, tooLarge ? 413 : 400, { success: false, error: tooLarge ? '请求内容过大' : '请求格式不正确' })
@@ -126,16 +164,18 @@ export function backgroundHandler(
  * @param server - the harness's web server.
  * @param routes - the session registry.
  * @param connection - the harness's trust check.
+ * @param settings - where the background settings are kept.
  * @returns a disposer that unregisters the routes.
  */
 export function registerBackgroundRoutes(
   server: BackgroundWebServer,
   routes: BackgroundRoutes,
   connection: BackgroundConnection,
+  settings: BackgroundSettingsAccess,
 ): () => void {
   return server.register({
     kind: 'prefix',
     path: BACKGROUND_ROUTE_PREFIX,
-    handler: backgroundHandler(routes, connection),
+    handler: backgroundHandler(routes, connection, settings),
   })
 }

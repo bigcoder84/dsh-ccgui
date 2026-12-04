@@ -6,6 +6,9 @@
 //   READ           run a read tool that reports no permission request
 //   HANG           run until session/cancel
 //   BACKGROUND <ms>  start a background task, end the turn, and after <ms> finish the task
+//   BACKGROUND_QUIET <ms>  like codex-acp: start a background command tied to its tool call,
+//                  end the turn, and after <ms> report its output, its end and its exit code,
+//                  without a turn of its own
 //                  and run a follow-up turn of its own, as the Claude adapter does. Task
 //                  updates go out only to a client that asked for `asyncTasks`.
 //   SUBAGENT <ms>  run a subagent that makes two commands, <ms> apart, then reports. To a
@@ -256,6 +259,45 @@ function background(sessionId, delay) {
   return 'end_turn'
 }
 
+/** A background command that ends without the CLI going back to work, as Codex does. */
+function quietBackground(sessionId, delay) {
+  const taskId = `bg-${nextTaskId++}`
+  const toolCallId = `exec-${nextToolId++}`
+  update(sessionId, {
+    sessionUpdate: 'tool_call',
+    toolCallId,
+    title: 'npm run build',
+    kind: 'execute',
+    status: 'in_progress',
+    rawInput: { command: 'npm run build' },
+  })
+  taskUpdate(sessionId, {
+    sessionUpdate: 'async_task_spawned',
+    asyncTaskId: taskId,
+    name: 'npm run build',
+    taskType: 'shell',
+    canStop: true,
+    toolCallId,
+  })
+  const timer = setTimeout(() => {
+    update(sessionId, {
+      sessionUpdate: 'tool_call_update',
+      toolCallId,
+      _meta: { terminal_output_delta: { data: 'BUILD_OK\n', terminal_id: toolCallId } },
+    })
+    endTask(sessionId, taskId, 'completed')
+    update(sessionId, {
+      sessionUpdate: 'tool_call_update',
+      toolCallId,
+      status: 'completed',
+      _meta: { terminal_exit: { exit_code: 0, signal: null, terminal_id: toolCallId } },
+    })
+  }, delay)
+  tasks.set(taskId, () => clearTimeout(timer))
+  say(sessionId, 'started in background')
+  return 'end_turn'
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** One command of a subagent, finishing <ms> after it starts. */
@@ -384,6 +426,8 @@ function runPrompt(sessionId, text) {
       return readTool(sessionId)
     case 'HANG':
       return hang(sessionId)
+    case 'BACKGROUND_QUIET':
+      return quietBackground(sessionId, Number(argument ?? 50))
     case 'BACKGROUND':
       return background(sessionId, Number(argument ?? 50))
     case 'SUBAGENT':

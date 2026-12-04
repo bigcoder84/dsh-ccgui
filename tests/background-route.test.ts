@@ -2,7 +2,7 @@ import { Readable } from 'node:stream'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
 import { backgroundHandler, registerBackgroundRoutes } from '../src/background-route.ts'
-import type { BackgroundRoutes } from '../src/background-route.ts'
+import type { BackgroundRoutes, BackgroundSettingsAccess } from '../src/background-route.ts'
 import type { BackgroundTask } from '../src/session/background-tasks.ts'
 
 const TASK: BackgroundTask = {
@@ -24,15 +24,34 @@ function routes(stop: BackgroundRoutes['stopBackgroundTask'] = () => Promise.res
   }
 }
 
+function settingsStore(save: BackgroundSettingsAccess['save'] = () => Promise.resolve()) {
+  let current = { autoContinue: false }
+  return {
+    current: () => current,
+    save: vi.fn(async (next: { autoContinue: boolean }) => {
+      await save(next)
+      current = next
+    }),
+  }
+}
+
 interface Call {
   readonly path: string
   readonly body?: unknown
   readonly method?: string
   readonly rejection?: 401
   readonly using?: ReturnType<typeof routes>
+  readonly settings?: ReturnType<typeof settingsStore>
 }
 
-async function call({ path, body = {}, method = 'POST', rejection, using = routes() }: Call) {
+async function call({
+  path,
+  body = {},
+  method = 'POST',
+  rejection,
+  using = routes(),
+  settings = settingsStore(),
+}: Call) {
   const captured = { status: 0, body: '', headers: {} as Record<string, string> }
   const res = {
     writeHead: (status: number, headers: Record<string, string>) => {
@@ -49,8 +68,14 @@ async function call({ path, body = {}, method = 'POST', rejection, using = route
     url: `/dsh-ccgui/background/${path}`,
     headers: {},
   }) as unknown as IncomingMessage
-  await backgroundHandler(using, { requestRejection: () => rejection })(req, res)
-  return { status: captured.status, headers: captured.headers, json: JSON.parse(captured.body) as unknown, using }
+  await backgroundHandler(using, { requestRejection: () => rejection }, settings)(req, res)
+  return {
+    status: captured.status,
+    headers: captured.headers,
+    json: JSON.parse(captured.body) as unknown,
+    using,
+    settings,
+  }
 }
 
 const SESSION = { sessionId: 'dsh-1', provider: 'cli-claude' }
@@ -84,6 +109,25 @@ describe('background routes', () => {
     })
   })
 
+  it('reads and saves the background settings', async () => {
+    const settings = settingsStore()
+    expect((await call({ path: 'settings', method: 'GET', settings })).json).toEqual({
+      success: true,
+      data: { autoContinue: false },
+    })
+    const saved = await call({ path: 'save', body: { autoContinue: true }, settings })
+    expect(saved.json).toEqual({ success: true, data: { autoContinue: true } })
+    expect(settings.save).toHaveBeenCalledWith({ autoContinue: true })
+  })
+
+  it('refuses malformed settings, and reports a save that failed', async () => {
+    expect((await call({ path: 'save', body: { autoContinue: 'yes' } })).status).toBe(400)
+    const settings = settingsStore(() => Promise.reject(new Error('disk full')))
+    const failed = await call({ path: 'save', body: { autoContinue: true }, settings })
+    expect(failed.status).toBe(500)
+    expect(failed.json).toEqual({ success: false, error: '保存设置失败：disk full' })
+  })
+
   it('refuses a request the connection rejects', async () => {
     const result = await call({ path: 'list', body: SESSION, rejection: 401 })
     expect(result.status).toBe(401)
@@ -108,7 +152,7 @@ describe('background routes', () => {
 
   it('registers under its prefix', () => {
     const register = vi.fn(() => () => undefined)
-    registerBackgroundRoutes({ register }, routes(), { requestRejection: () => undefined })
+    registerBackgroundRoutes({ register }, routes(), { requestRejection: () => undefined }, settingsStore())
     expect(register).toHaveBeenCalledWith(expect.objectContaining({ kind: 'prefix', path: '/dsh-ccgui/background' }))
   })
 })

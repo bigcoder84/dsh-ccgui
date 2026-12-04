@@ -20,6 +20,7 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import { CliBridgeAdapter } from './adapter.ts'
 import { registerBackgroundRoutes } from './background-route.ts'
+import { BackgroundSettingsStore, parseBackgroundSettings } from './background-settings.ts'
 import { CliSwitchBridge } from './cli-switch-bridge.ts'
 import { readHomeFile } from './home-file.ts'
 import type { HomeFile } from './home-file.ts'
@@ -88,6 +89,7 @@ const PLUGIN_HOME = 'ccgui'
 const MODEL_CACHE_FILE = 'models.json'
 const CLI_SWITCHES_FILE = 'cli-switches.json'
 const COMMIT_SETTINGS_FILE = 'commit-message.json'
+const BACKGROUND_SETTINGS_FILE = 'background.json'
 const USAGE_SETTINGS_FILE = 'provider-usage.json'
 const MODEL_PROBE_DIR = 'model-probe'
 
@@ -116,6 +118,7 @@ export default class CliBridge extends Service {
   private readonly probes = new AbortController()
   private readonly askPolicy = new CliAskPolicy((message) => this.ctx.logger.warn(message))
   private readonly loginPath: LoginPath
+  private readonly backgroundSettings: BackgroundSettingsStore
 
   constructor(
     ctx: Context,
@@ -132,6 +135,7 @@ export default class CliBridge extends Service {
     })
     // Started first so the answer is likely in before the first CLI starts; until then the fallback holds.
     void this.loginPath.load(this.probes.signal)
+    this.backgroundSettings = this.loadBackgroundSettings()
     const switches = this.loadSwitches(config.agents)
     this.registry = new CliSessionRegistry(config.agents, {
       isEnabled: (provider) => switches.isEnabled(provider),
@@ -178,6 +182,12 @@ export default class CliBridge extends Service {
   }
 
   /** One of the plugin's small settings files: its text when there is one, and how to rewrite it. */
+  /** Read on the Node side, where a task's end is seen; the settings page saves through the route. */
+  private loadBackgroundSettings(): BackgroundSettingsStore {
+    const { text, file } = this.readHomeFile(BACKGROUND_SETTINGS_FILE)
+    return new BackgroundSettingsStore(parseBackgroundSettings(text), (next) => file.write(next))
+  }
+
   private readHomeFile(name: string): HomeFile {
     return readHomeFile(this.homePath(PLUGIN_HOME, name), (message) => this.ctx.logger.warn(message))
   }
@@ -234,7 +244,7 @@ export default class CliBridge extends Service {
       )
       child.effect(() => registerContextRoute(child.webServer, this.registry, child.connection), 'ccgui: context route')
       child.effect(
-        () => registerBackgroundRoutes(child.webServer, this.registry, child.connection),
+        () => registerBackgroundRoutes(child.webServer, this.registry, child.connection, this.backgroundSettings),
         'ccgui: background routes',
       )
       child.effect(() => {
@@ -462,9 +472,13 @@ export default class CliBridge extends Service {
       onModes: (modes) => this.catalog.learnModes(provider, modes),
       readImage: (ref, signal) => this.readImage(ref, signal),
       onError: (error) => this.ctx.logger.warn(`ccgui: ${agent.name}: ${String(error)}`),
-      onAutonomousTurn: (reason) => {
-        wakeHost({ getAgent: (id) => this.ctx.agents.get(id), warn: (m) => this.ctx.logger.warn(m) }, sessionId, reason)
-      },
+      onAutonomousTurn: (reason) =>
+        wakeHost(
+          { getAgent: (id) => this.ctx.agents.get(id), warn: (m) => this.ctx.logger.warn(m) },
+          sessionId,
+          reason,
+        ),
+      autoContinue: () => this.backgroundSettings.current().autoContinue,
       openTransport: (handlers) => this.openTransport(agent, cwd, handlers),
     })
   }

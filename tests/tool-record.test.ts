@@ -378,6 +378,44 @@ describe('toolOutcome', () => {
     expect(toolOutcome(record).text).toBe('plain')
   })
 
+  // Recorded from codex-acp and claude-agent-acp once the plugin takes the terminal extension:
+  // a command's output arrives only in `_meta`, chunk by chunk, and its exit code last.
+  it('shows a command output reported through the terminal extension', () => {
+    const fold = (updates: readonly Parameters<typeof mergeToolUpdate>[1][]) =>
+      updates.reduce<ReturnType<typeof mergeToolUpdate> | undefined>(
+        (record, update) => mergeToolUpdate(record, update, mint),
+        undefined,
+      )
+    const done = fold([
+      { toolCallId: 'a', title: 'npm run build', kind: 'execute', status: 'in_progress' },
+      { toolCallId: 'a', _meta: { terminal_output_delta: { data: 'compiling\r\n', terminal_id: 'a' } } },
+      {
+        toolCallId: 'a',
+        status: 'completed',
+        _meta: {
+          terminal_output_delta: { data: 'BUILD_OK\n', terminal_id: 'a' },
+          terminal_exit: { exit_code: 0, signal: null, terminal_id: 'a' },
+        },
+      },
+    ])
+    expect(done && toolOutcome(done).text).toBe('compiling\nBUILD_OK')
+    const failed = fold([
+      { toolCallId: 'b', kind: 'execute', status: 'in_progress' },
+      { toolCallId: 'b', status: 'completed', _meta: { terminal_exit: { exit_code: 2, signal: null } } },
+    ])
+    expect(failed && toolOutcome(failed).text).toBe('(no output)\n(exit code 2)')
+  })
+
+  // claude-agent-acp leaves the text out of a read once the client is AIR, keeping the path.
+  it('names what a read looked at when it reports no text', () => {
+    const record = mergeToolUpdate(
+      undefined,
+      { toolCallId: 'a', kind: 'read', status: 'completed', locations: [{ path: '/repo/note.txt', line: 1 }] },
+      mint,
+    )
+    expect(toolOutcome(record).text).toBe('Read /repo/note.txt')
+  })
+
   it('reports no output rather than an empty result', () => {
     const record = mergeToolUpdate(undefined, { toolCallId: 'a', status: 'completed' }, mint)
     expect(toolOutcome(record).text).toBe('(no output)')

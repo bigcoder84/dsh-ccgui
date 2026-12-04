@@ -12,6 +12,10 @@ import { CliTaskBar } from './task-bar.tsx'
 import type { TaskBarInjected } from './task-bar.tsx'
 import { TASK_BAR_STYLES } from './task-bar-styles.ts'
 
+export { AutoContinueRow } from './auto-continue-row.tsx'
+export { createBackgroundSettingsApi } from './settings-api.ts'
+export type { BackgroundSettingsApi } from './settings-api.ts'
+
 export const BACKGROUND_STYLES = `${TASK_BAR_STYLES}${RUNNING_BADGE_STYLES}`
 
 /** Above the input, where the harness shows queued messages. */

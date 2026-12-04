@@ -94,6 +94,10 @@ export const BACKGROUND_OPERATIONS = {
   stop: 'stop',
   /** GET: how many tasks are running in each session, by session id. */
   running: 'running',
+  /** GET: the background settings. */
+  settings: 'settings',
+  /** POST `{ autoContinue }`: save the background settings. */
+  save: 'save',
 } as const
 
 /** The route the 变更 panel's AI button posts to: a commit message for the selected files. */

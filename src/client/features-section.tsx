@@ -6,6 +6,8 @@
 
 import type { ReactElement } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { AutoContinueRow } from './background/index.ts'
+import type { BackgroundSettingsApi } from './background/index.ts'
 import { FEATURES } from './feature-settings.ts'
 import type { FeatureInfo, FeatureSettings } from './feature-settings.ts'
 import { useStore } from './store.ts'
@@ -41,9 +43,16 @@ function FeatureRow({
 
 /**
  * @param props.settings - the feature settings the switches read and write.
+ * @param props.background - the background settings, kept on the Node side; absent leaves their switch out.
  * @returns the section.
  */
-export function FeaturesSection({ settings }: { readonly settings: FeatureSettings }): ReactElement {
+export function FeaturesSection({
+  settings,
+  background,
+}: {
+  readonly settings: FeatureSettings
+  readonly background?: BackgroundSettingsApi | undefined
+}): ReactElement {
   const flags = useStore(settings)
   return (
     <section>
@@ -52,6 +61,7 @@ export function FeaturesSection({ settings }: { readonly settings: FeatureSettin
         {FEATURES.map((feature) => (
           <FeatureRow key={feature.id} feature={feature} enabled={flags[feature.id]} settings={settings} />
         ))}
+        {background === undefined ? null : <AutoContinueRow api={background} />}
       </ul>
     </section>
   )

@@ -28,6 +28,11 @@ export interface InboxTargets {
    * already left this turn behind.
    */
   readonly reading: () => boolean
+  /**
+   * Told of every tool call update of the session's own, read or not; background output comes so.
+   * @returns whether the call started a background task.
+   */
+  readonly onToolUpdate?: (update: { readonly toolCallId: string; readonly _meta?: unknown }) => boolean
 }
 
 /** Sorts what one CLI session receives. */
@@ -56,6 +61,7 @@ export class CliInbox {
       readings.observeContext(update)
       return
     }
+    const background = update.sessionUpdate === 'tool_call_update' && this.targets.onToolUpdate?.(update) === true
     if (!reading()) return
     switch (update.sessionUpdate) {
       case 'agent_message_chunk':
@@ -70,6 +76,9 @@ export class CliInbox {
         tools.apply(update, false)
         return
       case 'tool_call_update':
+        // A background command ends on the call that started it, often in a later turn; it
+        // belongs to the task bar, not to a card in that turn.
+        if (background && tools.get(update.toolCallId) === undefined) return
         if (!tools.isClaimed(update.toolCallId)) tools.apply(update, false)
         return
       default:

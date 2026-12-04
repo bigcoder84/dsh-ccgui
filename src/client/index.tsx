@@ -67,7 +67,7 @@ import type { ExpansionStorage } from './worktree/worktree-expansion.ts'
 import { WORKTREE_GROUP_STYLES } from './worktree/worktree-group-styles.ts'
 import { WORKTREE_STYLES } from './worktree/worktree-styles.ts'
 import { USAGE_STYLES, createUsageStore, registerUsage } from './usage/index.ts'
-import { BACKGROUND_STYLES, registerBackground } from './background/index.ts'
+import { BACKGROUND_STYLES, createBackgroundSettingsApi, registerBackground } from './background/index.ts'
 import type { UsageStorage } from './usage/index.ts'
 
 type DirectoryFace = ReturnType<PickerFace['face']>
@@ -294,6 +294,7 @@ export function apply(ctx: ClientContext): void {
     // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
     commitSettings: createCommitSettingsApi((input, init) => window.fetch(input, init)),
     usage,
+    backgroundSettings: createBackgroundSettingsApi((input, init) => window.fetch(input, init)),
   })
   registerSwitchableFeatures(ctx, settings)
   registerAddToChat(ctx)

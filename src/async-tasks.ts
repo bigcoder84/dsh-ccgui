@@ -30,6 +30,8 @@ export type AsyncTaskUpdate =
       readonly taskType: string
       readonly description?: string
       readonly canStop: boolean
+      /** The tool call that started it, whose later updates carry its output and exit code. */
+      readonly toolCallId?: string
     }
   | { readonly kind: 'progress'; readonly id: string; readonly name?: string; readonly description?: string }
   | { readonly kind: 'state'; readonly id: string; readonly state: AsyncTaskState; readonly summary?: string }
@@ -74,6 +76,7 @@ export function readAsyncTaskUpdate(update: unknown): AsyncTaskUpdate | undefine
         taskType,
         ...optional('description', update.description),
         canStop: update.canStop !== false,
+        ...optional('toolCallId', update.toolCallId),
       }
     }
     case 'async_task_progress':
