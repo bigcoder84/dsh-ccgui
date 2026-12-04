@@ -48,7 +48,7 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('heading', { name: 'CC GUI 设置' })).toBeDefined()
     expect(screen.getByRole('link', { name: 'GitHub' })).toBeDefined()
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['CLI 列表', '界面交互', '版本记录'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['CLI 列表', '界面交互', '插件更新'])
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
     expect(screen.getByRole('tabpanel', { name: 'CLI 列表' })).toBeDefined()
     expect(screen.getByText('正在读取 CLI 列表…')).toBeDefined()
@@ -78,7 +78,7 @@ describe('SettingsPage', () => {
       '提交信息',
       '额度圆环',
       '界面交互',
-      '版本记录',
+      '插件更新',
     ])
     expect(fetchFn).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('tab', { name: '额度圆环' }))
@@ -121,8 +121,11 @@ describe('SettingsPage', () => {
         cliSwitches={idleSwitches()}
       />,
     )
-    await userEvent.click(screen.getByRole('tab', { name: '版本记录' }))
-    expect(screen.getByRole('tabpanel', { name: '版本记录' })).toBeDefined()
+    await userEvent.click(screen.getByRole('tab', { name: '插件更新' }))
+    const panel = screen.getByRole('tabpanel', { name: '插件更新' })
+    // Without the update routes there is no update card, only the release notes.
+    expect(panel.querySelector('.dsh-ccgui-plugin-update')).toBeNull()
+    expect(screen.getByRole('heading', { name: '版本记录' })).toBeDefined()
     expect(screen.getByRole('button', { name: '上一页' }).getAttribute('disabled')).not.toBeNull()
     expect(screen.getByRole('button', { name: '下一页' })).toBeDefined()
   })

@@ -201,7 +201,7 @@ describe('createPluginUpdateApi', () => {
 })
 
 describe('SettingsPage', () => {
-  it('adds the 插件更新 tab when the plugin can update itself', async () => {
+  it('puts the update above the release notes when the plugin can update itself', async () => {
     const storage = { getItem: () => null, setItem: () => undefined }
     render(
       <SettingsPage
@@ -216,6 +216,10 @@ describe('SettingsPage', () => {
     )
     await userEvent.click(await screen.findByRole('tab', { name: '插件更新' }))
     expect(await screen.findByText('已是最新')).toBeDefined()
+    const panel = screen.getByRole('tabpanel', { name: '插件更新' })
+    const card = panel.querySelector('.dsh-ccgui-plugin-update')
+    const notes = screen.getByRole('heading', { name: '版本记录' })
+    expect(card?.compareDocumentPosition(notes)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 })
 
@@ -276,23 +280,28 @@ describe('the 插件更新 tab', () => {
       />,
     )
 
-  it('shows for a Git URL install', async () => {
+  it('shows the update for a Git URL install', async () => {
     page(fakeApi({ kind: vi.fn(async () => 'git' as const) }))
-    expect(await screen.findByRole('tab', { name: '插件更新' })).toBeDefined()
+    await userEvent.click(screen.getByRole('tab', { name: '插件更新' }))
+    expect(await screen.findByText('已是最新')).toBeDefined()
   })
 
-  it('stays out for an npm install, an unknown one, and when the question fails', async () => {
+  it('leaves only the release notes for an npm install, an unknown one, and when the question fails', async () => {
     for (const kind of [
       vi.fn(async () => 'npm' as const),
       vi.fn(async () => 'unknown' as const),
       vi.fn(() => Promise.reject(new Error('offline'))),
     ]) {
-      page(fakeApi({ kind }))
+      const api = fakeApi({ kind })
+      page(api)
       await waitFor(() => {
         expect(kind).toHaveBeenCalled()
       })
       await Promise.resolve()
-      expect(screen.queryByRole('tab', { name: '插件更新' })).toBeNull()
+      await userEvent.click(screen.getByRole('tab', { name: '插件更新' }))
+      expect(screen.getByRole('heading', { name: '版本记录' })).toBeDefined()
+      expect(document.querySelector('.dsh-ccgui-plugin-update')).toBeNull()
+      expect(api.latest).not.toHaveBeenCalled()
       cleanup()
     }
   })

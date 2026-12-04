@@ -572,7 +572,8 @@ await scenario('settings: switching a feature off restores the harness interacti
   }
   await openSettings()
   await shot('settings-page')
-  await page.getByRole('tab', { name: '版本记录' }).click()
+  // The release notes sit under the update on the 插件更新 tab.
+  await page.getByRole('tab', { name: '插件更新' }).click()
   const notesCount = page.locator('.dsh-ccgui-notes-count')
   await until(() => notesCount.isVisible(), 'release notes page')
   const firstPage = (await notesCount.textContent()) ?? ''

@@ -1,6 +1,6 @@
 /**
- * The settings page's 版本记录 tab: one page per release, newest first, so the tab opens on
- * the notes of the build the user is running. The arrows step one release at a time and the
+ * The release notes under the settings page's 插件更新 tab: one page per release, newest first,
+ * so they open on the notes of the build the user is running. The arrows step one release at a time and the
  * dots jump straight to one; the release the running build belongs to is marked. Notes come
  * from release-notes.ts, which is bundled data rather than the repository's markdown files:
  * the client has no markdown reader and this page has to read the same offline.
@@ -13,6 +13,7 @@ import { RELEASE_NOTES } from './release-notes.ts'
 import type { ReleaseNote, ReleaseNoteItem, ReleaseNoteSection } from './release-notes.ts'
 import { PLUGIN_VERSION } from './settings-about.tsx'
 
+const HEADING = '版本记录'
 const INTRO = '每个版本一页，翻页查看历史更新。'
 const CURRENT_LABEL = '当前版本'
 const EMPTY_TEXT = '还没有版本记录。'
@@ -25,6 +26,7 @@ const pagePosition = (index: number, count: number): string => `第 ${index + 1}
 
 // Pills and rows reuse the sizes of the neighbouring settings sections; only the pager is new.
 export const RELEASE_NOTES_STYLES = `
+.${NOTES_CLASS}-heading { margin: 0 0 4px; color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 22px; font-weight: 500; }
 .${NOTES_CLASS} { display: flex; flex-direction: column; gap: 12px; }
 .${NOTES_CLASS}-page { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-alias-bg-secondary, rgba(127, 127, 127, 0.04)); }
 .${NOTES_CLASS}-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -177,6 +179,7 @@ export function ReleaseNotesSection({
   if (note === undefined) return <p className={`${NOTES_CLASS}-empty`}>{EMPTY_TEXT}</p>
   return (
     <section>
+      <h2 className={`${NOTES_CLASS}-heading`}>{HEADING}</h2>
       <p className="dsh-ccgui-settings-intro">{INTRO}</p>
       <div className={NOTES_CLASS}>
         <div className={`${NOTES_CLASS}-page`} role="group" aria-label={pageName(note.version)}>

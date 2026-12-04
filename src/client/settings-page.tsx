@@ -4,8 +4,8 @@
  * providers (cli-prefs-section.tsx), the AI commit message's model and prompt
  * (commit-settings-section.tsx), the quota rings' providers and egress checks
  * (usage/usage-settings-section.tsx), the switches for the plugin's interface additions
- * (features-section.tsx), updating the plugin from git (plugin-update-section.tsx) and the
- * release notes paged by version (release-notes-section.tsx).
+ * (features-section.tsx), and 插件更新: updating the plugin from git (plugin-update-section.tsx),
+ * where the install allows it, above the release notes paged by version (release-notes-section.tsx).
  * The dialog owns the chrome, title and scrolling; this renders content only.
  * @module dsh-ccgui/client/settings-page
  */
@@ -35,7 +35,6 @@ const COMMIT_TAB_LABEL = '提交信息'
 const USAGE_TAB_LABEL = '额度圆环'
 const FEATURES_TAB_LABEL = '界面交互'
 const UPDATE_TAB_LABEL = '插件更新'
-const NOTES_TAB_LABEL = '版本记录'
 const PAGE_CLASS = 'dsh-ccgui-settings'
 
 // Type sizes and colors follow the harness's own settings sections (e.g. ModelsSection): a
@@ -54,6 +53,7 @@ export const SETTINGS_PAGE_STYLES = `
 .${PAGE_CLASS}-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; }
 .${PAGE_CLASS}-row + .${PAGE_CLASS}-row { border-top: 0.5px solid var(--dsw-alias-border-l2); }
 .${PAGE_CLASS}-title { color: var(--dsw-alias-label-primary); font-size: 13px; font-weight: 500; line-height: 20px; }
+.${PAGE_CLASS}-stack { display: flex; flex-direction: column; gap: 28px; }
 .${PAGE_CLASS}-desc { margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
 ${SETTINGS_TABS_STYLES}${CLI_PREFS_STYLES}${COMMIT_SETTINGS_STYLES}${SETTINGS_ABOUT_STYLES}${RELEASE_NOTES_STYLES}${PLUGIN_UPDATE_STYLES}`
 
@@ -67,6 +67,16 @@ function optionalTab<T>(
   return service === undefined ? [] : [{ id, label, render: () => render(service) }]
 }
 
+/** 插件更新: the update where the install allows it, then the release notes, which every install has. */
+function UpdateTab({ api }: { readonly api: PluginUpdateApi | undefined }): ReactElement {
+  return (
+    <div className={`${PAGE_CLASS}-stack`}>
+      {api === undefined ? null : <PluginUpdateSection api={api} />}
+      <ReleaseNotesSection />
+    </div>
+  )
+}
+
 /**
  * @param props.settings - the feature settings the switches read and write.
  * @param props.cliPrefs - the CLI switcher order the CLI list reads and writes.
@@ -74,8 +84,8 @@ function optionalTab<T>(
  * @param props.commitSettings - the AI commit message settings; absent hides their tab.
  * @param props.usage - the quota rings' state, which holds their settings; absent hides their tab.
  * @param props.backgroundSettings - the background settings; absent leaves their switch out.
- * @param props.pluginUpdate - checks and runs the plugin's update from git; its tab shows only for a
- *   plugin installed from a local clone or a Git URL.
+ * @param props.pluginUpdate - checks and runs the plugin's update from git; the 插件更新 tab shows
+ *   it only for a plugin installed from a local clone or a Git URL, above the release notes.
  * @returns the settings page.
  */
 export function SettingsPage({
@@ -105,10 +115,7 @@ export function SettingsPage({
       label: FEATURES_TAB_LABEL,
       render: () => <FeaturesSection settings={settings} background={backgroundSettings} />,
     },
-    ...optionalTab(updatable ? pluginUpdate : undefined, 'update', UPDATE_TAB_LABEL, (api) => (
-      <PluginUpdateSection api={api} />
-    )),
-    { id: 'notes', label: NOTES_TAB_LABEL, render: () => <ReleaseNotesSection /> },
+    { id: 'update', label: UPDATE_TAB_LABEL, render: () => <UpdateTab api={updatable ? pluginUpdate : undefined} /> },
   ]
   return (
     <div className={PAGE_CLASS}>
