@@ -1,0 +1,38 @@
+src/client/open-settings.ts
+  s_b5bb97781d85dc::t_3813b818d83b6d 20,23
+  s_b5bb97781d85dc::t_bdac33b571adec 1-19,21-22,24-58
+src/client/settings-page.tsx
+  s_b5bb97781d85dc::t_bdac33b571adec 37
+tests/client/picker-update.test.tsx
+  s_b5bb97781d85dc::t_59aecbf110861d 86,94,99
+src/client/release-notes/v1.0.11.ts
+  s_b5bb97781d85dc::t_a8192756f5a7b1 20-22
+src/client/picker/update-strip.tsx
+  s_b5bb97781d85dc::t_5b94f2f010f551 2-5,9,11,19,22-23,44-45,70-71,75,77-78,85-98,104-105,108-116,118,120-126,132,134-135,139-140
+src/client/picker/picker.tsx
+  s_b5bb97781d85dc::t_4d820438edd717 262,293,352,387,422
+  s_b5bb97781d85dc::t_4dbfe1624d78aa 370-376,388
+tests/client/update-strip.test.tsx
+  s_b5bb97781d85dc::t_d85c874ac23f53 7,76-77
+  s_b5bb97781d85dc::t_59aecbf110861d 1-6,8-75,78-91
+docs/release-notes/v1.0.11.md
+  s_b5bb97781d85dc::t_a8192756f5a7b1 16-20
+README.md
+  s_b5bb97781d85dc::t_a8192756f5a7b1 235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "6476e2e506f7c3849bb3ca1cc4c27aed084e0468",
+  "prompts": {},
+  "sessions": {
+    "s_b5bb97781d85dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "671de14d-110f-41c3-bd8f-0f65e9191109",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
