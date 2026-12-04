@@ -1,0 +1,27 @@
+tests/background-settings.test.ts
+  s_31b8b275e1e570::t_4fd9d6f75c9777 10-13,18-19,31-33,35-36
+src/background-settings.ts
+  s_31b8b275e1e570::t_2d0401aab3b16e 13-17
+README.md
+  s_31b8b275e1e570::t_2d0401aab3b16e 161
+docs/release-notes/v1.0.7.md
+  s_31b8b275e1e570::t_2d0401aab3b16e 59
+src/client/release-notes.ts
+  s_31b8b275e1e570::t_2d0401aab3b16e 69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "cd0c4f4b414c4e5e275b33088ec8732333a42344",
+  "prompts": {},
+  "sessions": {
+    "s_31b8b275e1e570": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "336db7bd-fbbf-4f7d-95cd-f5cf6da117ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
