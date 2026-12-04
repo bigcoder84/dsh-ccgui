@@ -1,0 +1,60 @@
+src/session/subagent-sessions.ts
+  s_da601b6bb76343::t_e590a0b4d19935 75-78
+  s_da601b6bb76343::t_33c350706e5854 1-74,79-80
+src/async-tasks.ts
+  s_da601b6bb76343::t_36d5bae703c98f 5-7
+tests/fixtures/fake-acp-agent.mjs
+  s_da601b6bb76343::t_2de5967ec3109f 11-14,81,265,282-299,301,404-405
+README.md
+  s_da601b6bb76343::t_f0d36ca7a54e6f 165,167-169
+src/session/cli-inbox.ts
+  s_da601b6bb76343::t_069c04cdf6bbcb 1-6,8-104
+  s_da601b6bb76343::t_e590a0b4d19935 7
+src/session/subagents.ts
+  s_da601b6bb76343::t_33c350706e5854 21-31,116-118
+src/client-extensions.ts
+  s_da601b6bb76343::t_36d5bae703c98f 1-12
+src/subagent-updates.ts
+  s_da601b6bb76343::t_36d5bae703c98f 1-40,47-52
+  s_da601b6bb76343::t_e590a0b4d19935 41-46
+tests/cli-session-subagent-sessions.test.ts
+  s_da601b6bb76343::t_3125d1565ce5c2 1-162
+tests/subagent-updates.test.ts
+  s_da601b6bb76343::t_e590a0b4d19935 1-35
+tests/fixtures/fake-transport.ts
+  s_da601b6bb76343::t_a16031ade49ab9 12,161,163-172,189
+src/session/tool-mirror.ts
+  s_da601b6bb76343::t_33c350706e5854 78-85,88-89
+src/stdio-transport.ts
+  s_da601b6bb76343::t_36d5bae703c98f 11-14,186,198-206,211,294
+tests/stdio-transport.test.ts
+  s_da601b6bb76343::t_36d5bae703c98f 9,358
+  s_da601b6bb76343::t_5ef7f55e964060 72,74,77,119-132
+src/transport.ts
+  s_da601b6bb76343::t_36d5bae703c98f 17,24-28,31-32
+tests/extension-relay.test.ts
+  s_da601b6bb76343::t_36d5bae703c98f 2,13,23-33
+src/extension-relay.ts
+  s_da601b6bb76343::t_36d5bae703c98f 2-8,12,14,16-17,19-20,32-34,36-38,42,47,55-57,74
+  s_da601b6bb76343::t_1e153ce3da05c4 18
+src/cli-session.ts
+  s_da601b6bb76343::t_a16031ade49ab9 11,31,84,125-134
+  s_da601b6bb76343::t_069c04cdf6bbcb 34,77,109-116,420,423,428
+  s_da601b6bb76343::t_c29b4eae8be530 419,421-422,424
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "8243d8f2062fce9fbf76031dd2368ffea05a21fb",
+  "prompts": {},
+  "sessions": {
+    "s_da601b6bb76343": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0d7797df-f1db-412f-bb73-8b596b5bddd1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
