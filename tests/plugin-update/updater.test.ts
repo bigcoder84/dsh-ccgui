@@ -20,7 +20,12 @@ const PLAIN_PATH = (process.env.PATH ?? '')
   .split(delimiter)
   .filter((dir) => !dir.includes('.git-ai'))
   .join(delimiter)
-const GIT_ENV = { ...process.env, PATH: PLAIN_PATH, GIT_TERMINAL_PROMPT: '0' }
+/**
+ * A trace2 event target (git-ai sets one globally) lets a daemon write notes into these repositories
+ * in the background, racing the copies and pushes below; switched off for every git call here.
+ */
+const QUIET_GIT = { PATH: PLAIN_PATH, GIT_TRACE2_EVENT: '0' }
+const GIT_ENV = { ...process.env, ...QUIET_GIT, GIT_TERMINAL_PROMPT: '0' }
 
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', args, { cwd, encoding: 'utf8', env: GIT_ENV }).trim()
@@ -96,7 +101,7 @@ function harness(
   const deps: PluginUpdaterDeps = {
     pluginDir: plugin,
     run,
-    env: () => ({ PATH: PLAIN_PATH }),
+    env: () => QUIET_GIT,
     platform: 'darwin',
     now: () => Date.UTC(2026, 11, 4),
   }
