@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { findBundle } from '../../src/plugin-update/git-install.ts'
+import { findBundle, installGit } from '../../src/plugin-update/git-install.ts'
 import { runCommand } from '../../src/plugin-update/run.ts'
 import { createPluginUpdater } from '../../src/plugin-update/updater.ts'
 import type { PluginManager, PluginUpdaterDeps } from '../../src/plugin-update/updater.ts'
@@ -147,5 +147,58 @@ describe('findBundle', () => {
   it('reads nothing from a listing that is not a list', async () => {
     const manager = { listBundles: async () => ({}), installBundle: vi.fn() }
     expect(await findBundle(manager, 'dsh-ccgui')).toBeUndefined()
+  })
+})
+
+describe('installGit', () => {
+  const install = {
+    base: 'github:o/dsh-ccgui',
+    url: 'https://github.com/o/dsh-ccgui.git',
+    commit: null,
+    enabled: true,
+    version: '1.0.8',
+  }
+  const target = { name: 'dsh-ccgui', version: '1.0.9', commit: 'c'.repeat(40) }
+  const ownBuild = 'dsh-ccgui@https://codeload.github.com/o/dsh-ccgui/tar.gz/' + 'c'.repeat(40)
+  const notAllowed = {
+    application: 'failed',
+    error: { code: 'operation-error', diagnostic: 'ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED' },
+    pendingBuilds: [ownBuild],
+  }
+  const managerAnswering = (...answers: unknown[]) => ({
+    listBundles: async () => [],
+    installBundle: vi.fn<PluginManager['installBundle']>(async () => answers.shift()),
+  })
+
+  it('approves its own build script once pnpm asks, and installs again', async () => {
+    const manager = managerAnswering(notAllowed, { application: 'applied' })
+    await expect(installGit(manager, install, target)).resolves.toBe('applied')
+    expect(manager.installBundle).toHaveBeenCalledTimes(2)
+    expect(manager.installBundle).toHaveBeenLastCalledWith(`github:o/dsh-ccgui#${target.commit}`, {
+      enabled: true,
+      expected: { name: 'dsh-ccgui', version: '1.0.9' },
+      approvedBuilds: [ownBuild],
+    })
+  })
+
+  it('never approves another package, and says why the install failed', async () => {
+    const other = { ...notAllowed, pendingBuilds: [ownBuild, 'esbuild@0.25.0'] }
+    const manager = managerAnswering(other)
+    await expect(installGit(manager, install, target)).rejects.toThrow('ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED')
+    expect(manager.installBundle).toHaveBeenCalledOnce()
+  })
+
+  it('tries the approval once, and reports the second failure', async () => {
+    const manager = managerAnswering(notAllowed, notAllowed)
+    await expect(installGit(manager, install, target)).rejects.toThrow('更新没有装上')
+    expect(manager.installBundle).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not retry a failure with nothing awaiting approval', async () => {
+    for (const pendingBuilds of [undefined, [], 'dsh-ccgui@x', [1]]) {
+      const manager = managerAnswering({ ...notAllowed, pendingBuilds })
+      await expect(installGit(manager, install, target)).rejects.toThrow('更新没有装上')
+      expect(manager.installBundle).toHaveBeenCalledOnce()
+    }
   })
 })

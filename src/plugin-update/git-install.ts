@@ -4,7 +4,10 @@
  * checkout to pull: the remote default branch's `package.json` is read by a shallow fetch into
  * a temporary repository, and only a higher `version` counts as new, since a release bumps it.
  * DSH's plugin manager then installs `<url>#<commit>` over the installed copy; it checks that
- * exactly this package at this version came in and restores the profile otherwise.
+ * exactly this package at this version came in and restores the profile otherwise. pnpm runs a
+ * Git-hosted package's `prepare` (which builds `lib/`) only once the profile allows that exact
+ * tarball, so a new version first fails with its build pending; the update then approves this
+ * plugin's own build, as DSH's 插件 page does once the user allows it, and installs again.
  * @module dsh-ccgui/plugin-update/git-install
  */
 
@@ -30,7 +33,12 @@ export interface PluginManager {
   listBundles(): Promise<unknown>
   installBundle(
     spec: string,
-    options: { readonly enabled: boolean; readonly expected: { readonly name: string; readonly version: string } },
+    options: {
+      readonly enabled: boolean
+      readonly expected: { readonly name: string; readonly version: string }
+      /** Exact `allowBuilds` keys a failed install reported pending, approved before installing again. */
+      readonly approvedBuilds?: readonly string[]
+    },
   ): Promise<unknown>
 }
 
@@ -119,6 +127,22 @@ function failureOf(result: unknown): string {
   return typeof reason === 'string' ? reason : UNKNOWN_REASON
 }
 
+function applicationOf(result: unknown): unknown {
+  return typeof result === 'object' && result !== null && 'application' in result ? result.application : undefined
+}
+
+/**
+ * The builds a failed install left pending, when every one is this plugin's own; otherwise none,
+ * since approving another package's scripts is the user's call.
+ */
+function ownPendingBuilds(result: unknown, name: string): readonly string[] {
+  const pending =
+    typeof result === 'object' && result !== null && 'pendingBuilds' in result ? result.pendingBuilds : undefined
+  if (!Array.isArray(pending) || pending.length === 0) return []
+  const keys = pending.filter((key): key is string => typeof key === 'string')
+  return keys.length === pending.length && keys.every((key) => key.startsWith(`${name}@`)) ? keys : []
+}
+
 /**
  * Have the plugin manager install the remote head over the installed copy.
  * @param manager - DSH's plugin manager.
@@ -132,12 +156,14 @@ export async function installGit(
   install: GitInstall,
   target: { readonly name: string; readonly version: string; readonly commit: string },
 ): Promise<Application> {
-  const result: unknown = await manager.installBundle(`${install.base}#${target.commit}`, {
-    enabled: install.enabled,
-    expected: { name: target.name, version: target.version },
-  })
-  const application =
-    typeof result === 'object' && result !== null && 'application' in result ? result.application : undefined
+  const spec = `${install.base}#${target.commit}`
+  const options = { enabled: install.enabled, expected: { name: target.name, version: target.version } }
+  let result: unknown = await manager.installBundle(spec, options)
+  const approvedBuilds = ownPendingBuilds(result, target.name)
+  if (applicationOf(result) === 'failed' && approvedBuilds.length > 0) {
+    result = await manager.installBundle(spec, { ...options, approvedBuilds })
+  }
+  const application = applicationOf(result)
   if (application === 'applied' || application === 'restart-required') return application
   throw new PluginUpdateError(notInstalled(failureOf(result)))
 }

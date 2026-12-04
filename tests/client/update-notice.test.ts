@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PluginUpdateApi, PluginUpdateStatus } from '../../src/client/plugin-update-api.ts'
 import {
-  APPLIED_SHOWN_MS,
   NOTICE_CHECK_INTERVAL_MS,
   NOTICE_CHECK_JITTER_MS,
   UPDATE_NOTICE_STORAGE_KEY,
@@ -171,87 +170,19 @@ describe('later', () => {
   })
 })
 
-describe('updating', () => {
-  it('shows the update under way, then asks for a restart until acknowledged', async () => {
-    let finish: (status: PluginUpdateStatus) => void = () => undefined
-    const api = fakeApi(AVAILABLE, {
-      update: vi.fn(
-        () =>
-          new Promise<PluginUpdateStatus>((resolve) => {
-            finish = resolve
-          }),
-      ),
-    })
+describe('a pending restart', () => {
+  it('shows a restart the settings tab or another window left pending, until acknowledged', async () => {
     const storage = memory()
-    const notice = createUpdateNotice(api, storage)
+    const pending = { ...updatedTo('restart-required'), updated: undefined }
+    const notice = createUpdateNotice(fakeApi(pending), storage)
     await notice.check()
-    const running = notice.update()
-    expect(notice.getSnapshot()).toEqual({ phase: 'updating', latest: '1.0.8' })
-    // A check landing mid-update does not take the progress away.
-    await notice.check()
-    expect(notice.getSnapshot().phase).toBe('updating')
-    finish(updatedTo('restart-required'))
-    await running
     expect(notice.getSnapshot()).toEqual({ phase: 'restart', version: '1.0.8' })
     notice.dismiss()
     expect(notice.getSnapshot()).toEqual({ phase: 'hidden' })
-    // What the Node side remembers after the update still waits for the restart; it was seen.
-    const later = createUpdateNotice(fakeApi({ ...updatedTo('restart-required'), updated: undefined }), storage)
+    // Acknowledged once, it stays away on the next load while the same version waits.
+    const later = createUpdateNotice(fakeApi(pending), storage)
     await later.check()
     expect(later.getSnapshot()).toEqual({ phase: 'hidden' })
-  })
-
-  it('shows a restart another window or the settings page left pending', async () => {
-    const notice = createUpdateNotice(fakeApi({ ...updatedTo('restart-required'), updated: undefined }), memory())
-    await notice.check()
-    expect(notice.getSnapshot()).toEqual({ phase: 'restart', version: '1.0.8' })
-  })
-
-  it('says the reloaded version is in effect, then goes away on its own', async () => {
-    const notice = createUpdateNotice(fakeApi(AVAILABLE, { update: vi.fn(async () => updatedTo('applied')) }), memory())
-    await notice.check()
-    await notice.update()
-    expect(notice.getSnapshot()).toEqual({ phase: 'applied', version: '1.0.8' })
-    await vi.advanceTimersByTimeAsync(APPLIED_SHOWN_MS)
-    expect(notice.getSnapshot()).toEqual({ phase: 'hidden' })
-  })
-
-  it('reports a failed update, and tries again from there', async () => {
-    const api = fakeApi()
-    api.update.mockRejectedValueOnce(new Error('安装失败：网络超时'))
-    const notice = createUpdateNotice(api, memory())
-    await notice.check()
-    await notice.update()
-    expect(notice.getSnapshot()).toEqual({ phase: 'failed', latest: '1.0.8', message: '安装失败：网络超时' })
-    await notice.update()
-    expect(notice.getSnapshot()).toEqual({ phase: 'restart', version: '1.0.8' })
-  })
-
-  it('passes over a failed version on later', async () => {
-    const api = fakeApi(AVAILABLE, { update: vi.fn(() => Promise.reject(new Error('boom'))) })
-    const notice = createUpdateNotice(api, memory())
-    await notice.check()
-    await notice.update()
-    notice.dismiss()
-    expect(notice.getSnapshot()).toEqual({ phase: 'hidden' })
-  })
-
-  it('does nothing when there is nothing to update', async () => {
-    const api = fakeApi(null)
-    const notice = createUpdateNotice(api, memory())
-    await notice.check()
-    await notice.update()
-    expect(api.update).not.toHaveBeenCalled()
-  })
-
-  it('stops the timer that hides the applied state when stopped', async () => {
-    const notice = createUpdateNotice(fakeApi(AVAILABLE, { update: vi.fn(async () => updatedTo('applied')) }), memory())
-    const stop = notice.start()
-    await vi.advanceTimersByTimeAsync(0)
-    await notice.update()
-    stop()
-    await vi.advanceTimersByTimeAsync(APPLIED_SHOWN_MS)
-    expect(notice.getSnapshot().phase).toBe('applied')
   })
 })
 
@@ -274,6 +205,10 @@ describe('followUpdates', () => {
     await notice.check()
     await followUpdates(api, notice).update()
     expect(notice.getSnapshot()).toEqual({ phase: 'restart', version: '1.0.8' })
+    // Reloaded by DSH, the new version is in: nothing left to say.
+    api.update.mockResolvedValueOnce(updatedTo('applied'))
+    await followUpdates(api, notice).update()
+    expect(notice.getSnapshot()).toEqual({ phase: 'hidden' })
   })
 
   it('leaves the picker as it is for a local clone, and passes the rest through', async () => {
@@ -286,33 +221,13 @@ describe('followUpdates', () => {
     await expect(followed.kind()).resolves.toBe('git')
     await expect(followed.notice()).resolves.toBeNull()
   })
-
-  it('does not take a check over an update the picker is running', async () => {
-    let finish: (status: PluginUpdateStatus) => void = () => undefined
-    const api = fakeApi(AVAILABLE, {
-      update: () =>
-        new Promise<PluginUpdateStatus>((resolve) => {
-          finish = resolve
-        }),
-    })
-    const notice = createUpdateNotice(api, memory())
-    await notice.check()
-    const running = notice.update()
-    await followUpdates(api, notice).latest()
-    expect(notice.getSnapshot().phase).toBe('updating')
-    finish(updatedTo('restart-required'))
-    await running
-  })
 })
 
 describe('hasUpdateDot', () => {
-  it('marks the button while there is something to act on or watch', () => {
+  it('marks the button only while a newer version waits to be installed', () => {
     const views: [UpdateNoticeView, boolean][] = [
       [{ phase: 'hidden' }, false],
       [{ phase: 'available', current: '1.0.7', latest: '1.0.8' }, true],
-      [{ phase: 'updating', latest: '1.0.8' }, true],
-      [{ phase: 'failed', latest: '1.0.8', message: 'x' }, true],
-      [{ phase: 'applied', version: '1.0.8' }, false],
       [{ phase: 'restart', version: '1.0.8' }, false],
     ]
     expect(views.map(([view]) => hasUpdateDot(view))).toEqual(views.map(([, dot]) => dot))

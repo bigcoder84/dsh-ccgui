@@ -1,8 +1,8 @@
 /**
- * The model picker's update notice: whether a Git URL install has a newer version, what the
- * one-click update is doing, and how it ended. Checks on start, then every two hours plus a random
- * offset; the Node side keeps the answer for two hours, so windows and reopened pickers share one
- * remote check.
+ * The model picker's update notice: whether a Git URL install has a newer version, which the
+ * settings tab's 插件更新 installs, and, once installed, whether a restart is due. Checks on start,
+ * then every two hours plus a random offset; the Node side keeps the answer for two hours, so
+ * windows and reopened pickers share one remote check, and what the settings tab reads flows in.
  * What the user passed over or acknowledged is kept in the browser, per version.
  * @module dsh-ccgui/client/update-notice
  */
@@ -17,25 +17,18 @@ export const NOTICE_CHECK_INTERVAL_MS = 2 * 60 * 60 * 1000
  * together do not keep asking the remote at the same moment.
  */
 export const NOTICE_CHECK_JITTER_MS = 15 * 60 * 1000
-/** How long "the new version is in effect" stays before the strip goes away. */
-export const APPLIED_SHOWN_MS = 3000
 export const UPDATE_NOTICE_STORAGE_KEY = 'dsh-ccgui.update-notice'
 
 export type UpdateNoticeView =
   | { readonly phase: 'hidden' }
   | { readonly phase: 'available'; readonly current: string | null; readonly latest: string }
-  | { readonly phase: 'updating'; readonly latest: string }
-  | { readonly phase: 'applied'; readonly version: string }
   | { readonly phase: 'restart'; readonly version: string }
-  | { readonly phase: 'failed'; readonly latest: string; readonly message: string }
 
 export interface UpdateNotice extends Store<UpdateNoticeView> {
   /** Check now, then every two hours plus a random offset; returns what stops it. */
   start(): () => void
   check(): Promise<void>
-  /** Install the offered version, or try a failed one again. */
-  update(): Promise<void>
-  /** "Later" on an offer or a failure passes over that version; on a pending restart, "got it". */
+  /** "Later" on an offer passes over that version; on a pending restart, "got it". */
   dismiss(): void
   /** Take in a status read elsewhere, such as by the settings tab. */
   accept(status: PluginUpdateStatus | null): void
@@ -98,20 +91,16 @@ function viewOf(status: PluginUpdateStatus | null, seen: Seen): UpdateNoticeView
 }
 
 /**
- * Whether the picker's button carries the dot: while there is something to act on or watch.
+ * Whether the picker's button carries the dot: while a newer version waits to be installed.
  * @param view - the notice.
  * @returns whether to show the dot.
  */
-export const hasUpdateDot = (view: UpdateNoticeView): boolean =>
-  view.phase === 'available' || view.phase === 'updating' || view.phase === 'failed'
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export const hasUpdateDot = (view: UpdateNoticeView): boolean => view.phase === 'available'
 
 /** The notice behind {@link createUpdateNotice}. */
 class Notice implements UpdateNotice {
   private view: UpdateNoticeView = HIDDEN
   private seen: Seen
-  private hideTimer: ReturnType<typeof setTimeout> | undefined
   private checkTimer: ReturnType<typeof setTimeout> | undefined
   private listeners: ReadonlySet<() => void> = new Set()
 
@@ -137,7 +126,6 @@ class Notice implements UpdateNotice {
     this.scheduleCheck()
     return () => {
       if (this.checkTimer !== undefined) clearTimeout(this.checkTimer)
-      if (this.hideTimer !== undefined) clearTimeout(this.hideTimer)
       this.checkTimer = undefined
     }
   }
@@ -162,40 +150,14 @@ class Notice implements UpdateNotice {
   }
 
   accept(status: PluginUpdateStatus | null): void {
-    // An update under way, or the moment after it, is not something a check replaces.
-    if (this.view.phase === 'updating' || this.view.phase === 'applied') return
     this.set(viewOf(status, this.seen))
-  }
-
-  async update(): Promise<void> {
-    if (this.view.phase !== 'available' && this.view.phase !== 'failed') return
-    const { latest } = this.view
-    this.set({ phase: 'updating', latest })
-    try {
-      this.finished(await this.api.update(), latest)
-    } catch (error: unknown) {
-      this.set({ phase: 'failed', latest, message: messageOf(error) })
-    }
   }
 
   dismiss(): void {
     const { view } = this
-    if (view.phase === 'available' || view.phase === 'failed') this.remember({ ...this.seen, dismissed: view.latest })
+    if (view.phase === 'available') this.remember({ ...this.seen, dismissed: view.latest })
     else if (view.phase === 'restart') this.remember({ ...this.seen, acknowledged: view.version })
     this.set(HIDDEN)
-  }
-
-  private finished(status: PluginUpdateStatus, latest: string): void {
-    const version = status.updated?.to.version ?? latest
-    if (status.updated?.application === 'restart-required') {
-      this.set({ phase: 'restart', version })
-      return
-    }
-    this.set({ phase: 'applied', version })
-    this.hideTimer = setTimeout(() => {
-      this.hideTimer = undefined
-      this.set(HIDDEN)
-    }, APPLIED_SHOWN_MS)
   }
 
   private set(next: UpdateNoticeView): void {

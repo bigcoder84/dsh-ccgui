@@ -83,65 +83,41 @@ describe('the update notice in the picker', () => {
     expect(api.notice).toHaveBeenCalledTimes(2)
   })
 
-  it('offers the update at the bottom of the popover and passes over it on 稍后', async () => {
-    const notice = await checkedNotice(fakeApi())
+  it('says where to update at the bottom of the popover, with no update of its own, and passes over it on 稍后', async () => {
+    const api = fakeApi()
+    const notice = await checkedNotice(api)
     const h = renderPicker({ overrides: { updateNotice: notice } })
     await openPicker(h)
     const row = strip()
-    expect(row?.textContent).toContain('插件有新版本 1.0.8')
-    expect(row?.textContent).toContain('当前 1.0.7')
     if (row === null) throw new Error('no strip')
+    expect(row.textContent).toContain('插件有新版本 1.0.8')
+    expect(row.textContent).toContain('当前 1.0.7，到「设置 › CC GUI 设置 › 插件更新」更新')
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['稍后'])
     await h.user.click(within(row).getByRole('button', { name: '稍后' }))
     expect(strip()).toBeNull()
     expect(dot()).toBeNull()
+    expect(api.update).not.toHaveBeenCalled()
   })
 
-  it('updates in place, shows progress, and then the restart it needs', async () => {
-    let finish: (status: PluginUpdateStatus) => void = () => undefined
-    const api = fakeApi(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        }),
-    )
+  it('says a restart brings in what the settings tab installed, until 知道了', async () => {
+    const api = fakeApi()
     const notice = await checkedNotice(api)
     const h = renderPicker({ overrides: { updateNotice: notice } })
-    await openPicker(h)
-    await h.user.click(screen.getByRole('button', { name: '更新' }))
-    expect(strip()?.textContent).toContain('正在更新到 1.0.8')
-    expect(strip()?.querySelector('button')).toBeNull()
-    await act(async () => {
-      finish(RESTART)
-      await Promise.resolve()
+    // The Node side keeps what the update left, so reopening reads the same.
+    api.notice.mockResolvedValue({ ...RESTART, updated: undefined })
+    act(() => {
+      notice.accept(RESTART)
     })
-    expect(strip()?.getAttribute('data-tone')).toBe('success')
-    expect(strip()?.textContent).toContain('重启 DSH 后生效')
     expect(dot()).toBeNull()
+    await openPicker(h)
+    expect(strip()?.getAttribute('data-tone')).toBe('success')
+    expect(strip()?.textContent).toContain('已更新到 1.0.8')
+    expect(strip()?.textContent).toContain('重启 DSH 后生效')
     await h.user.click(screen.getByRole('button', { name: '知道了' }))
     expect(strip()).toBeNull()
-  })
-
-  it('reports a failed update with its reason, and tries again on 重试', async () => {
-    const api = fakeApi()
-    api.update.mockRejectedValueOnce(new Error('git fetch 超时'))
-    const notice = await checkedNotice(api)
-    const h = renderPicker({ overrides: { updateNotice: notice } })
-    await openPicker(h)
-    await h.user.click(screen.getByRole('button', { name: '更新' }))
-    expect(strip()?.getAttribute('data-tone')).toBe('error')
-    expect(strip()?.textContent).toContain('更新失败，已恢复原版本')
-    expect(screen.getByTitle('git fetch 超时')).toBeDefined()
-    expect(dot()).not.toBeNull()
-    await h.user.click(screen.getByRole('button', { name: '重试' }))
-    expect(api.update).toHaveBeenCalledTimes(2)
-    expect(strip()?.textContent).toContain('重启 DSH 后生效')
-  })
-
-  it('says the reloaded version is in effect', async () => {
-    const notice = await checkedNotice(fakeApi(async () => updatedTo('applied')))
-    const h = renderPicker({ overrides: { updateNotice: notice } })
-    await openPicker(h)
-    await h.user.click(screen.getByRole('button', { name: '更新' }))
-    expect(strip()?.textContent).toContain('新版本已生效')
   })
 })
