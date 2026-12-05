@@ -1,0 +1,23 @@
+src/user-prompts.ts
+  s_cfa220aac9a2f5::t_17d43523814501 20-22,66-68,74-78
+tests/fixtures/plugin-harness.ts
+  s_cfa220aac9a2f5::t_c12f4862b0baf7 132
+tests/user-prompts.test.ts
+  s_cfa220aac9a2f5::t_99fdff616d398b 9-10,30,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "818ab7bbd6ab6b44925131bf50f4bef4a546ecdc",
+  "prompts": {},
+  "sessions": {
+    "s_cfa220aac9a2f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d559173-3f2d-49f9-899d-f9dbeda13d71",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
