@@ -6,7 +6,8 @@ import { CLI_TOOL_NAME } from '../src/constants.ts'
 import { CliUserPrompts } from '../src/user-prompts.ts'
 import type { PromptServices } from '../src/user-prompts.ts'
 
-const agent = { id: 'dsh-1', session: {} } as unknown as Agent
+const agent = { id: 'dsh-1', session: { header: {} } } as unknown as Agent
+const subagent = { id: 'dsh-2', session: { header: { origin: 'subagent' } } } as unknown as Agent
 const QUESTIONS = [{ id: 'q', question: '选 A 还是 B？', options: [{ label: 'A' }, { label: 'B' }] }]
 
 function prompts(services: Partial<PromptServices>): CliUserPrompts {
@@ -14,7 +15,6 @@ function prompts(services: Partial<PromptServices>): CliUserPrompts {
     approval: () => undefined,
     userQuestions: () => undefined,
     getAgent: () => undefined,
-    isRoot: () => true,
     warn: vi.fn(),
     ...services,
   })
@@ -27,10 +27,10 @@ describe('CliUserPrompts.canAsk', () => {
     expect(prompts({ userQuestions, getAgent: () => agent }).canAsk('dsh-1')).toBe(true)
   })
 
-  it('does not offer questions without a service, an agent, or for a delegated agent', () => {
+  it('does not offer questions without a service, an agent, or for a subagent’s session', () => {
     expect(prompts({ getAgent: () => agent }).canAsk('dsh-1')).toBe(false)
     expect(prompts({ userQuestions }).canAsk('dsh-1')).toBe(false)
-    expect(prompts({ userQuestions, getAgent: () => agent, isRoot: () => false }).canAsk('dsh-1')).toBe(false)
+    expect(prompts({ userQuestions, getAgent: () => subagent }).canAsk('dsh-2')).toBe(false)
   })
 })
 

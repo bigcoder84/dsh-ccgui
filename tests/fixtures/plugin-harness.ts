@@ -129,7 +129,7 @@ export function harness({ homePath = true }: { homePath?: boolean } = {}): Harne
       return () => undefined
     },
   })
-  root.provide('agents', { get: (id: string) => agents.get(id), roots: () => [...agents.values()] })
+  root.provide('agents', { get: (id: string) => agents.get(id) })
   root.provide('subprocess', { spawn: subprocess.spawn.bind(subprocess) })
   root.provide('agentPresets', { composedPreset: (ctx: Context) => presets.get(ctx) })
   if (homePath) root.provide('dshHomePath', (...segments: string[]) => join(dshHome, ...segments))

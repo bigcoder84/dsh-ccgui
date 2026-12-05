@@ -124,7 +124,6 @@ export default class CliBridge extends Service {
     approval: () => this.ctx.get('approval'),
     userQuestions: () => this.ctx.get('userQuestions'),
     getAgent: (sessionId) => this.ctx.agents.get(sessionId as SessionId),
-    isRoot: (agent) => this.ctx.agents.roots().includes(agent),
     warn: (message) => this.ctx.logger.warn(message),
   })
   private readonly loginPath: LoginPath

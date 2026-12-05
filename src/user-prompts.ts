@@ -17,13 +17,14 @@ import { CLI_TOOL_NAME } from './constants.ts'
 import type { PermissionAsk } from './session/drive-tool.ts'
 import { CliAskPolicy } from './session/approval-policy.ts'
 
+/** How a session started by delegation to a subagent is marked in its header. */
+const SUBAGENT_ORIGIN = 'subagent'
+
 /** Where the harness's services and agents are found. */
 export interface PromptServices {
   readonly approval: () => ApprovalService | undefined
   readonly userQuestions: () => UserQuestionService | undefined
   readonly getAgent: (sessionId: string) => Agent | undefined
-  /** Whether the agent is a root one; the harness takes no questions from a delegated agent. */
-  readonly isRoot: (agent: Agent) => boolean
   readonly warn: (message: string) => void
 }
 
@@ -62,13 +63,19 @@ export class CliUserPrompts {
    * Whether a CLI working for this session can put questions to the user. A CLI told it may
    * ask goes on to rely on it: Claude Code then offers its question tool instead of asking in
    * plain text, so it is told only when there is a service to ask through and an agent the
-   * harness takes questions from.
+   * harness takes questions from: the harness refuses them from a subagent's session. That is
+   * read from the session itself, as the harness reads it; not every harness release has a
+   * registry that can list its root agents.
    * @param sessionId - the harness session.
    * @returns whether to offer the CLI questions.
    */
   canAsk(sessionId: string): boolean {
     const agent = this.services.getAgent(sessionId)
-    return this.services.userQuestions() !== undefined && agent !== undefined && this.services.isRoot(agent)
+    return (
+      this.services.userQuestions() !== undefined &&
+      agent !== undefined &&
+      agent.session.header.origin !== SUBAGENT_ORIGIN
+    )
   }
 
   /**
