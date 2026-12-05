@@ -1,0 +1,54 @@
+src/index.ts
+  s_6760f281ec5145::t_adf353e27d7f2e 475-476
+tests/session-registry-todos.test.ts
+  s_6760f281ec5145::t_38d6a38785483e 22
+  s_6760f281ec5145::t_a95655def5dfef 1-21,23-108
+src/session/cli-inbox.ts
+  s_6760f281ec5145::t_02b61694518af3 73-74
+  s_6760f281ec5145::t_adf353e27d7f2e 2-3,7-12,41-42,71-72
+tests/fixtures/fake-acp-agent.mjs
+  s_6760f281ec5145::t_adf353e27d7f2e 18-19,395-402,445-446
+src/todo-sync.ts
+  s_6760f281ec5145::t_526aa149fc82fb 6-7
+  s_6760f281ec5145::t_1e9dc465487381 48-51
+  s_6760f281ec5145::t_7b2f66b8c003b3 56
+  s_6760f281ec5145::t_d3e52974c3b871 101
+  s_6760f281ec5145::t_db1ce2c8c61aa5 1-5,8-47,52-55,57-100,102-136
+src/cli-session.ts
+  s_6760f281ec5145::t_adf353e27d7f2e 109,121-133
+  s_6760f281ec5145::t_db09ba68dd967c 134-136
+e2e/fake-cli.mjs
+  s_6760f281ec5145::t_adf353e27d7f2e 730-745
+src/session-registry.ts
+  s_6760f281ec5145::t_4d16229d7d5d84 208
+  s_6760f281ec5145::t_e9f59de7b8f47e 466-467
+  s_6760f281ec5145::t_adf353e27d7f2e 8,21,51-52,128,135,207,209-210,396-398,432,462-465
+tests/todo-sync.test.ts
+  s_6760f281ec5145::t_383d4374cca476 119-127
+  s_6760f281ec5145::t_738823276a803f 16
+  s_6760f281ec5145::t_023c6971f248c1 1-15,17-118,128-169
+tests/cli-session-plan.test.ts
+  s_6760f281ec5145::t_b5ef42c420d2c4 45,51
+  s_6760f281ec5145::t_f738715df121b0 1-44,46-50,52-58,60-61,63-64
+  s_6760f281ec5145::t_b5823202bbd464 59,62
+README.md
+  s_6760f281ec5145::t_adf353e27d7f2e 173-180
+src/session/types.ts
+  s_6760f281ec5145::t_adf353e27d7f2e 7,70-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "93f71e6c8f6159170663007f77477add247bcb3d",
+  "prompts": {},
+  "sessions": {
+    "s_6760f281ec5145": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cbf149cf-b90b-4deb-8d1b-adabcb1187eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
