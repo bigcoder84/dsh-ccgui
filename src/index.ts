@@ -34,6 +34,7 @@ import { readDefaultModel } from './default-fallback.ts'
 import { wakeHost } from './host-wake.ts'
 import { CliSession } from './cli-session.ts'
 import { createCliTool } from './cli-tool.ts'
+import { followCompactCommand } from './compact-command.ts'
 import { cliRoute, isCliRoute } from './constants.ts'
 import { ModelCacheFile } from './model-cache.ts'
 import { CliModelCatalog } from './model-catalog.ts'
@@ -177,6 +178,7 @@ export default class CliBridge extends Service {
     this.restoreModels(modelCache)
     this.registerRoutes()
     this.followSessions()
+    followCompactCommand(ctx, this.registry)
     this.serveWebRoutes()
   }
 

@@ -10,14 +10,13 @@
 import { randomUUID } from 'node:crypto'
 import type { ContentBlock as AcpContentBlock } from '@agentclientprotocol/sdk'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import type { RequestMessage, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import { abortable } from './abortable.ts'
 import { AsyncQueue } from './async-queue.ts'
 import type { CliModeList, CliSpeedList } from './model-options.ts'
-import { nativeReplayState, readNativeSession, unseenUserInput } from './request-input.ts'
+import { nativeReplayState, unseenUserInput } from './request-input.ts'
 import type { UserInput } from './request-input.ts'
 import { toPromptBlocks } from './prompt-images.ts'
-import { openSession, withinStartTimeout } from './session/connect.ts'
 import { UsageReadings } from './session/usage-readings.ts'
 import type { ContextUsage, TokenUsage } from './session/usage-readings.ts'
 import { driveTool } from './session/drive-tool.ts'
@@ -26,7 +25,6 @@ import type { BackgroundTask } from './session/background-tasks.ts'
 import { BackgroundWork } from './session/background-work.ts'
 import { CliSettings } from './session/cli-settings.ts'
 import type { ModelTarget } from './session/model-state.ts'
-import { errorMessage } from './session/outcomes.ts'
 import type { ReplayFields } from './session/outcomes.ts'
 import { PermissionQueue } from './session/permission-queue.ts'
 import type { PtcWrap } from './session/ptc-call.ts'
@@ -35,15 +33,18 @@ import { CliInbox } from './session/cli-inbox.ts'
 import { relayQuestion } from './session/cli-questions.ts'
 import type { QuestionTargets } from './session/cli-questions.ts'
 import { SubagentLog } from './session/subagents.ts'
-import { startHint } from './session/start-hint.ts'
+import { CliStartup } from './session/cli-startup.ts'
+import { CompactTurn } from './session/compact-turn.ts'
+import type { CompactOutcome } from './session/compact-turn.ts'
 import { ToolMirror } from './session/tool-mirror.ts'
 import { TurnQueue } from './session/turn-queue.ts'
 import type { CliSessionOptions, SessionEvent, StreamRequest } from './session/types.ts'
 import type { ToolOutcome } from './tool-record.ts'
-import type { AcpTransport, TransportHandlers } from './transport.ts'
+import type { TransportHandlers } from './transport.ts'
 
 export type { AskPermission, PermissionAsk } from './session/drive-tool.ts'
 export type { CliSessionOptions, StreamRequest } from './session/types.ts'
+export type { CompactOutcome } from './session/compact-turn.ts'
 
 const DEFAULT_CANCEL_GRACE_MS = 10_000
 const DEFAULT_START_TIMEOUT_MS = 120_000
@@ -54,21 +55,12 @@ const NEVER_ABORTED = new AbortController().signal
 export class CliSession {
   private readonly events = new AsyncQueue<SessionEvent>()
   private readonly label: string
-  private readonly startTimeoutMs: number
   private readonly tools: ToolMirror
   private readonly permissions = new PermissionQueue()
   private readonly settings: CliSettings
   private readonly turns: TurnQueue
   private seen: ReadonlySet<string>
-  private transport: AcpTransport | undefined
-  private started: Promise<void> | undefined
-  private acpSessionId: string | undefined
-  /** Whether the CLI declared image support when it connected. */
-  private acceptsImages = false
-  /** Whether the CLI declared it takes input into a running turn. */
-  private acceptsSteering = false
-  /** The CLI cannot see this conversation, and the user has not been told yet. */
-  private owesFreshNotice = false
+  private readonly startup: CliStartup
   private failure: LlmError | undefined
   private disposeRequested = false
   /** This dead session holds user input it can no longer deliver. */
@@ -77,16 +69,17 @@ export class CliSession {
   private readonly background: BackgroundWork
   private readonly subagents = new SubagentLog()
   private readonly inbox: CliInbox
+  private readonly compaction: CompactTurn
 
   constructor(private readonly options: CliSessionOptions) {
     this.label = options.label
-    this.startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS
     this.seen = options.sentMessageIds ?? new Set()
     this.settings = new CliSettings(options)
     this.tools = this.createTools()
+    this.startup = this.createStartup()
     this.turns = new TurnQueue({
       target: () => {
-        const { transport, acpSessionId } = this
+        const { transport, acpSessionId } = this.startup
         if (this.failure !== undefined || transport === undefined || acpSessionId === undefined) return undefined
         return { transport, acpSessionId }
       },
@@ -101,7 +94,7 @@ export class CliSession {
         if (event.type === 'turn-end') this.readings.addTurn(event.usage)
         if (report) this.events.push(event)
       },
-      steers: () => this.acceptsSteering,
+      steers: () => this.startup.acceptsSteering,
       onSteerError: (error) => this.options.onError?.(error),
       onCancelTimeout: () => {
         this.dispose(true).catch((error: unknown) => this.options.onError?.(error))
@@ -117,14 +110,41 @@ export class CliSession {
       reading: () => this.reading(),
       onToolUpdate: (update) => this.background.observeToolUpdate(update),
     })
+    this.compaction = this.createCompaction()
     this.background = new BackgroundWork({
       turns: this.turns,
       target: () => this.target(),
       label: options.label,
-      steers: () => this.acceptsSteering,
+      steers: () => this.startup.acceptsSteering,
       ...(options.autoContinue === undefined ? {} : { autoContinue: options.autoContinue }),
       ...(options.onAutonomousTurn === undefined ? {} : { onAutonomousTurn: options.onAutonomousTurn }),
       ...(options.onError === undefined ? {} : { onError: options.onError }),
+    })
+  }
+
+  private createStartup(): CliStartup {
+    const { options } = this
+    return new CliStartup({
+      options,
+      startTimeoutMs: options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS,
+      handlers: this.transportHandlers(),
+      model: this.settings.model,
+      failure: () => this.failure,
+      fail: (failure) => {
+        this.failure = failure
+      },
+      stopping: () => this.disposeRequested,
+    })
+  }
+
+  private createCompaction(): CompactTurn {
+    return new CompactTurn({
+      turns: this.turns,
+      acpSessionId: () => this.startup.acpSessionId,
+      failure: () => this.failure,
+      cancel: () => {
+        if (this.turns.active && !this.turns.cancelling) this.turns.beginCancel(() => this.background.cancelTurn())
+      },
     })
   }
 
@@ -288,6 +308,16 @@ export class CliSession {
   }
 
   /**
+   * Run the CLI's own `/compact`, outside any harness turn; see `session/compact-turn.ts`.
+   * @param instructions - what followed the command, passed on unchanged; empty for none.
+   * @param signal - stops the compaction.
+   * @returns how it ended.
+   */
+  compact(instructions: string, signal: AbortSignal): Promise<CompactOutcome> {
+    return this.compaction.run(instructions, signal)
+  }
+
+  /**
    * Stop whatever the CLI is doing for a harness turn that is over. The harness can
    * end a turn between steps, when no stream or mirror is there to notice, so this
    * is driven by the end of the harness turn. It does nothing on an idle session.
@@ -297,7 +327,7 @@ export class CliSession {
     this.turns.clearPending()
     this.permissions.cancelAll()
     this.tools.dropUnmirrored()
-    const { acpSessionId } = this
+    const { acpSessionId } = this.startup
     if (this.turns.active && !this.turns.cancelling && acpSessionId !== undefined) {
       this.turns.beginCancel(() => {
         this.background.cancelTurn()
@@ -319,13 +349,13 @@ export class CliSession {
       'CLI_START_FAILED',
     )
     this.settleFailure(this.failure)
-    await this.transport?.dispose(force)
+    await this.startup.transport?.dispose(force)
   }
 
   private async prepareStep(request: StreamRequest): Promise<void> {
     const { messages, signal } = request
     this.rejectSkippedMirrors()
-    await abortable(this.ensureStarted(messages), signal)
+    await abortable(this.startup.ensure(messages), signal)
     if (this.turns.cancelling) {
       await abortable(this.turns.untilEnded(), signal)
       if (this.failure !== undefined) {
@@ -348,15 +378,12 @@ export class CliSession {
     }
     // Told only now because a failed switch ends the harness turn, which clears the queue,
     // and the user still needs to hear this when they send again.
-    if (this.owesFreshNotice) {
-      this.owesFreshNotice = false
-      this.pushFreshSessionNotice()
-    }
+    if (this.startup.takeFreshNotice()) this.pushFreshSessionNotice()
     this.turns.submit({ ids: input.ids, blocks })
   }
 
   private async promptBlocks(input: UserInput, signal: AbortSignal | undefined): Promise<AcpContentBlock[]> {
-    const resolution = { acceptsImages: this.acceptsImages, readImage: this.options.readImage }
+    const resolution = { acceptsImages: this.startup.acceptsImages, readImage: this.options.readImage }
     const blocks = await abortable(toPromptBlocks(input.blocks, resolution, signal), signal)
     // The CLI can exit while the images are read; a prompt queued then would never go out.
     if (this.failure !== undefined) throw this.failure
@@ -365,7 +392,8 @@ export class CliSession {
 
   /** Where a change is sent, once the CLI has started. */
   private target(): ModelTarget | undefined {
-    const { transport, acpSessionId, label } = this
+    const { label } = this
+    const { transport, acpSessionId } = this.startup
     return transport === undefined || acpSessionId === undefined ? undefined : { transport, acpSessionId, label }
   }
 
@@ -384,70 +412,23 @@ export class CliSession {
     return unseenUserInput(messages, handled, currentTurnMessageIds)
   }
 
-  private ensureStarted(messages: readonly RequestMessage[]): Promise<void> {
-    if (this.started !== undefined) return this.started
-    // A conversation the new CLI session never saw: a replacement process, a fork, or
-    // a session that started on another model. The user should know it starts blank.
-    const startsBlind = this.seen.size > 0 || messages.some((message) => message.role === 'assistant')
-    const nativeSessionId = readNativeSession(messages, this.options.dshSessionId, this.options.provider)
-    this.started = this.connectInTime(nativeSessionId, startsBlind).catch((error: unknown) => {
-      // Being stopped during startup is not a startup failure, and needs no install hint.
-      const failure =
-        this.disposeRequested && this.failure !== undefined
-          ? this.failure
-          : new LlmError(
-              `无法启动 ${this.label}：${errorMessage(error)}。${startHint(errorMessage(error))}`,
-              'CLI_START_FAILED',
-              { cause: error },
-            )
-      this.failure = failure
-      this.transport?.dispose(true).catch((disposeError: unknown) => this.options.onError?.(disposeError))
-      throw failure
-    })
-    // An aborted step stops waiting for this; the rejection must not go unobserved.
-    this.started.catch(() => {
-      /* whoever awaits this.started handles the rejection */
-    })
-    return this.started
-  }
-
-  private connectInTime(nativeSessionId: string | undefined, startsBlind: boolean): Promise<void> {
-    return withinStartTimeout(() => this.connect(nativeSessionId, startsBlind), this.startTimeoutMs)
-  }
-
-  private async connect(nativeSessionId: string | undefined, startsBlind: boolean): Promise<void> {
-    await this.options.after
-    // The registry no longer holds a session stopped during that wait, so a CLI
-    // started now would have nobody to stop it.
-    if (this.failure !== undefined) throw this.failure
-    const { acpSessionId, reattachFailed, acceptsImages, acceptsSteering } = await openSession({
-      openTransport: this.options.openTransport,
-      handlers: {
-        onUpdate: (update, sessionId) => {
-          this.inbox.update(update, sessionId)
-        },
-        onSubagent: (update) => {
-          this.inbox.subagent(update)
-        },
-        onAsyncTask: (update) => {
-          this.background.observe(update)
-        },
-        onPermission: (request) => this.inbox.permission(request),
-        ...this.questionHandler(),
-        onClosed: (error) => this.handleClosed(error),
+  /** What the CLI sends this session, sorted to where it goes. */
+  private transportHandlers(): TransportHandlers {
+    return {
+      onUpdate: (update, sessionId) => {
+        this.inbox.update(update, sessionId)
+        this.compaction.observe(update, sessionId)
       },
-      cwd: this.options.cwd,
-      nativeSessionId,
-      model: this.settings.model,
-      onTransport: (transport) => {
-        this.transport = transport
+      onSubagent: (update) => {
+        this.inbox.subagent(update)
       },
-      onError: this.options.onError,
-    })
-    this.acpSessionId = acpSessionId
-    this.acceptsImages = acceptsImages
-    this.acceptsSteering = acceptsSteering
-    this.owesFreshNotice = reattachFailed || (nativeSessionId === undefined && startsBlind)
+      onAsyncTask: (update) => {
+        this.background.observe(update)
+      },
+      onPermission: (request) => this.inbox.permission(request),
+      ...this.questionHandler(),
+      onClosed: (error) => this.handleClosed(error),
+    }
   }
 
   /** Present only when the user can be asked, since its presence declares form elicitation. */
@@ -501,9 +482,12 @@ export class CliSession {
     }
   }
 
-  /** Whether a harness turn is taking the CLI's output; while cancelling, the user has left it. */
+  /**
+   * Whether a harness turn is taking the CLI's output; while cancelling, the user has left it,
+   * and the plugin's own turn is read by whoever started it.
+   */
   private reading(): boolean {
-    return this.turns.active && !this.turns.cancelling
+    return this.turns.active && !this.turns.cancelling && !this.turns.own
   }
 
   private hasWork(): boolean {
@@ -511,9 +495,8 @@ export class CliSession {
   }
 
   private replayFields(): ReplayFields {
-    return this.acpSessionId === undefined
-      ? {}
-      : { replayState: nativeReplayState(this.acpSessionId, this.options.dshSessionId) }
+    const { acpSessionId } = this.startup
+    return acpSessionId === undefined ? {} : { replayState: nativeReplayState(acpSessionId, this.options.dshSessionId) }
   }
 
   private readStep(signal: AbortSignal | undefined, ptc: PtcWrap | undefined): AsyncGenerator<StreamChunk> {

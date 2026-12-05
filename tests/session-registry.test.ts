@@ -827,3 +827,28 @@ describe('ptcWrapFor', () => {
     expect(refuse).toThrow('X CLI 不支持当前的 PTC 运行时')
   })
 })
+
+describe('compact', () => {
+  const signal = new AbortController().signal
+
+  it('hands the command to the CLI the session runs on', async () => {
+    const compact = vi.fn(() => Promise.resolve({ kind: 'compacted' as const, facts: {} }))
+    const { registry } = setup({ createSession: vi.fn(() => fakeSession({ compact })) })
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(await registry.compact('dsh-1', 'cli-x', 'keep notes', signal)).toEqual({ kind: 'compacted', facts: {} })
+    expect(compact).toHaveBeenCalledWith('keep notes', signal)
+  })
+
+  it('reports a session whose CLI has not been started', async () => {
+    const { registry } = setup()
+    expect(await registry.compact('dsh-1', 'cli-x', '', signal)).toEqual({ kind: 'not-started' })
+  })
+
+  it('does not hand it to a CLI the session has since left', async () => {
+    const compact = vi.fn()
+    const { registry } = setup({ createSession: vi.fn(() => fakeSession({ compact })) })
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(await registry.compact('dsh-1', 'cli-y', '', signal)).toEqual({ kind: 'not-started' })
+    expect(compact).not.toHaveBeenCalled()
+  })
+})
