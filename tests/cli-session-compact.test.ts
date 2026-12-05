@@ -261,3 +261,85 @@ describe('CliSession compaction', () => {
     expect(fake.prompts.at(-1)).toEqual([{ type: 'text', text: 'more' }])
   })
 })
+
+describe('CliSession compaction in the task bar', () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('shows a running compaction, so the wait does not look like a hang, and stops it on request', async () => {
+    const cancelled = gate()
+    const { fake, session } = await started(async (): Promise<StopReason> => {
+      await cancelled.wait
+      return 'cancelled'
+    })
+    const outcome = session.compact('', NOT_ABORTED)
+    await tick()
+    const [task] = session.backgroundTasks
+    expect(task).toMatchObject({
+      name: '压缩上下文',
+      taskType: 'compaction',
+      state: 'running',
+      canStop: true,
+      startedAt: expect.any(Number) as number,
+    })
+    expect(task?.description).toContain('OpenCode')
+    expect(session.runningBackgroundCount).toBe(1)
+    expect(await session.stopBackgroundTask(task?.id ?? '')).toBe(true)
+    expect(fake.cancelled).toEqual(['acp-1'])
+    cancelled.open()
+    expect(await outcome).toEqual({ kind: 'cancelled' })
+    expect(session.backgroundTasks).toMatchObject([{ state: 'stopped', endedAt: expect.any(Number) as number }])
+    expect(session.runningBackgroundCount).toBe(0)
+    expect(await session.stopBackgroundTask(task?.id ?? '')).toBe(false)
+  })
+
+  it('names what the user asked for in the description', async () => {
+    const release = gate()
+    const { session } = await started(async (): Promise<StopReason> => {
+      await release.wait
+      return 'end_turn'
+    })
+    const outcome = session.compact('keep the API notes', NOT_ABORTED)
+    await tick()
+    expect(session.backgroundTasks[0]?.description).toContain('keep the API notes')
+    release.open()
+    await outcome
+  })
+
+  it('leaves a finished compaction in the bar as completed', async () => {
+    const { session } = await started(() => 'end_turn')
+    await session.compact('', NOT_ABORTED)
+    expect(session.backgroundTasks).toMatchObject([{ taskType: 'compaction', state: 'completed' }])
+    expect(session.runningBackgroundCount).toBe(0)
+  })
+
+  it('keeps the reason of a failed compaction', async () => {
+    const { session } = await started((t): StopReason => {
+      t.update(text('Usage: /compact (no arguments)'))
+      return 'refusal'
+    })
+    await session.compact('now', NOT_ABORTED)
+    expect(session.backgroundTasks).toMatchObject([{ state: 'failed', summary: 'Usage: /compact (no arguments)' }])
+  })
+
+  it('shows only the latest compaction', async () => {
+    const { session } = await started(
+      () => 'end_turn',
+      () => 'end_turn',
+    )
+    await session.compact('', NOT_ABORTED)
+    await session.compact('', NOT_ABORTED)
+    expect(session.backgroundTasks).toHaveLength(1)
+  })
+
+  it('adds nothing for a compaction that never reached the CLI', async () => {
+    const { session } = await startedWith(['init'], [])
+    await session.compact('', NOT_ABORTED)
+    expect(session.backgroundTasks).toEqual([])
+  })
+
+  it('still hands a stop for any other task to the CLI', async () => {
+    const { fake, session } = await started()
+    expect(await session.stopBackgroundTask('task-1')).toBe(false)
+    expect(fake.stoppedTasks).toEqual([])
+  })
+})

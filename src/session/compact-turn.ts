@@ -7,14 +7,23 @@
  * claude-agent-acp reports the compaction as a "Compact conversation" call that carries the
  * facts in `_meta.jetbrains.air.contextCompaction` for an AIR client; codex-acp says it in
  * text only.
+ *
+ * A compaction takes from seconds to minutes, and the harness's command card only says that it
+ * runs, so it also shows in the task bar with its time and a stop button.
  * @module dsh-ccgui/session/compact-turn
  */
 
 import type { ContentBlock, SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk'
 import type { LlmError } from '@deepseek-ai/dsh-llm'
+import type { AsyncTaskState } from '../async-tasks.ts'
+import type { BackgroundTask } from './background-tasks.ts'
 import type { TurnEnd, TurnQueue } from './turn-queue.ts'
 
 const COMMAND = 'compact'
+const TASK_NAME = '压缩上下文'
+/** A type of its own, so the task bar shows it as neither a command nor a turn. */
+const TASK_TYPE = 'compaction'
+const EXPECTED_WAIT = '通常要几十秒到几分钟'
 
 /** What the CLI reported about a finished compaction; each fact only when it said so. */
 interface CompactionFacts {
@@ -37,6 +46,10 @@ export interface CompactHooks {
   readonly failure: () => LlmError | undefined
   /** Ask the CLI to stop the turn in flight. */
   readonly cancel: () => void
+  /** The CLI's display name, for the task bar. */
+  readonly label: string
+  /** Epoch milliseconds; the clock by default. */
+  readonly now?: () => number
 }
 
 type JsonRecord = Readonly<Record<string, unknown>>
@@ -70,6 +83,25 @@ function textOf(content: readonly ToolCallContent[] | null | undefined): string 
   return (content ?? [])
     .flatMap((item) => (item.type === 'content' && item.content.type === 'text' ? [item.content.text] : []))
     .join('\n')
+}
+
+function runningTask(id: string, label: string, instructions: string, startedAt: number): BackgroundTask {
+  const what = instructions === '' ? '' : `按「${instructions}」`
+  return {
+    id,
+    name: TASK_NAME,
+    taskType: TASK_TYPE,
+    description: `${label} 正在${what}压缩对话上下文，${EXPECTED_WAIT}`,
+    state: 'running',
+    canStop: true,
+    startedAt,
+  }
+}
+
+function endedTask(task: BackgroundTask, outcome: CompactOutcome, endedAt: number): BackgroundTask {
+  const state: AsyncTaskState =
+    outcome.kind === 'compacted' ? 'completed' : outcome.kind === 'failed' ? 'failed' : 'stopped'
+  return { ...task, state, canStop: false, endedAt, ...(outcome.kind === 'failed' ? { summary: outcome.reason } : {}) }
 }
 
 /** What one compaction turn said, collected while it runs. */
@@ -109,8 +141,35 @@ export class CompactTurn {
   /** Undefined until the CLI lists its commands. */
   private offered: boolean | undefined
   private report: CompactionReport | undefined
+  /** The latest compaction, as the task bar shows it. */
+  private latest: BackgroundTask | undefined
+  private runs = 0
+  private readonly now: () => number
 
-  constructor(private readonly hooks: CompactHooks) {}
+  constructor(private readonly hooks: CompactHooks) {
+    this.now = hooks.now ?? Date.now
+  }
+
+  /** The latest compaction for the task bar; empty until the first one reaches the CLI. */
+  get tasks(): readonly BackgroundTask[] {
+    return this.latest === undefined ? [] : [this.latest]
+  }
+
+  /** Whether a compaction is running. */
+  get running(): boolean {
+    return this.latest?.state === 'running'
+  }
+
+  /**
+   * Stop the running compaction from the task bar, as cancelling the command would.
+   * @param taskId - the task the bar shows.
+   * @returns false for any other task, or one that has ended.
+   */
+  stop(taskId: string): boolean {
+    if (this.latest?.id !== taskId || this.latest.state !== 'running') return false
+    this.hooks.cancel()
+    return true
+  }
 
   /**
    * Take in one `session/update`. The commands list is followed at any time; the rest only
@@ -146,9 +205,14 @@ export class CompactTurn {
     if (ended === undefined) return { kind: 'busy' }
     const report = new CompactionReport()
     this.report = report
+    this.runs += 1
+    const task = runningTask(`compact-${String(this.runs)}`, this.hooks.label, instructions, this.now())
+    this.latest = task
     signal.addEventListener('abort', cancel, { once: true })
     try {
-      return report.outcome(await ended, signal.aborted)
+      const outcome = report.outcome(await ended, signal.aborted)
+      this.latest = endedTask(task, outcome, this.now())
+      return outcome
     } finally {
       signal.removeEventListener('abort', cancel)
       this.report = undefined

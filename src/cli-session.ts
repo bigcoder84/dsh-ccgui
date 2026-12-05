@@ -142,6 +142,7 @@ export class CliSession {
       turns: this.turns,
       acpSessionId: () => this.startup.acpSessionId,
       failure: () => this.failure,
+      label: this.label,
       cancel: () => {
         if (this.turns.active && !this.turns.cancelling) this.turns.beginCancel(() => this.background.cancelTurn())
       },
@@ -189,26 +190,31 @@ export class CliSession {
     return this.readings.tokenUsage
   }
 
-  /** The CLI's background work and subagents, each oldest first; empty for a CLI that reports none. */
+  /**
+   * The CLI's background work and subagents, each oldest first, then the latest `/compact`;
+   * empty for a CLI that reports none.
+   */
   get backgroundTasks(): readonly BackgroundTask[] {
-    return [...this.background.list, ...this.subagents.list]
+    return [...this.background.list, ...this.subagents.list, ...this.compaction.tasks]
   }
 
   /**
    * How many background tasks run, for the session list. Subagents are left out: they run
-   * within a turn, which the session list already shows.
+   * within a turn, which the session list already shows. A compaction counts: it runs while
+   * the session looks idle, and a change in this count is what brings the task bar to show it.
    */
   get runningBackgroundCount(): number {
-    return this.background.list.filter((task) => task.state === 'running').length
+    const running = this.background.list.filter((task) => task.state === 'running').length
+    return this.compaction.running ? running + 1 : running
   }
 
   /**
-   * Stop one of the CLI's background tasks, as the task bar asks.
-   * @param taskId - the task, as the CLI reported it.
+   * Stop one of the CLI's background tasks, or a running `/compact`, as the task bar asks.
+   * @param taskId - the task, as the CLI or the compaction reported it.
    * @returns whether the CLI stopped it; false for a task not running, or one it cannot stop.
    */
   stopBackgroundTask(taskId: string): Promise<boolean> {
-    return this.background.stop(taskId)
+    return this.compaction.stop(taskId) ? Promise.resolve(true) : this.background.stop(taskId)
   }
 
   /** The CLI's own modes, exactly as it last reported them. */
