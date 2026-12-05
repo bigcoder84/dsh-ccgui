@@ -9,7 +9,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
-import type { CliSession, CompactOutcome, PermissionAsk } from './cli-session.ts'
+import type { CliSession, PermissionAsk } from './cli-session.ts'
 import { CLI_TOOL_NAME, cliRoute, DEFAULT_MODEL_ID } from './constants.ts'
 import type { CliChoiceList, CliModeList, CliSpeedList } from './model-options.ts'
 import type { BackgroundTask } from './session/background-tasks.ts'
@@ -288,17 +288,14 @@ export class CliSessionRegistry {
   }
 
   /**
-   * Run the CLI's own `/compact` for a session; see `session/compact-turn.ts`.
+   * Whether a session's CLI offers `/compact`; see `session/compaction.ts`.
    * @param sessionId - the harness session.
    * @param provider - the CLI route the session is on.
-   * @param instructions - what followed the command, passed on unchanged.
-   * @param signal - stops the compaction.
-   * @returns how it ended; `not-started` while the session has no CLI on that route.
+   * @returns undefined while that CLI has not started in the session, or has not listed its commands.
    */
-  compact(sessionId: string, provider: string, instructions: string, signal: AbortSignal): Promise<CompactOutcome> {
+  offersCompact(sessionId: string, provider: string): boolean | undefined {
     const live = this.sessions.get(sessionId)
-    if (live?.provider !== provider) return Promise.resolve({ kind: 'not-started' })
-    return live.session.compact(instructions, signal)
+    return live?.provider === provider ? live.session.offersCompact : undefined
   }
 
   /**

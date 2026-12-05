@@ -34,17 +34,16 @@ import { relayQuestion } from './session/cli-questions.ts'
 import type { QuestionTargets } from './session/cli-questions.ts'
 import { SubagentLog } from './session/subagents.ts'
 import { CliStartup } from './session/cli-startup.ts'
-import { CompactTurn } from './session/compact-turn.ts'
-import type { CompactOutcome } from './session/compact-turn.ts'
+import { Compaction, isCompactPrompt } from './session/compaction.ts'
 import { ToolMirror } from './session/tool-mirror.ts'
 import { TurnQueue } from './session/turn-queue.ts'
+import type { TurnEnd } from './session/turn-queue.ts'
 import type { CliSessionOptions, SessionEvent, StreamRequest } from './session/types.ts'
 import type { ToolOutcome } from './tool-record.ts'
 import type { TransportHandlers } from './transport.ts'
 
 export type { AskPermission, PermissionAsk } from './session/drive-tool.ts'
 export type { CliSessionOptions, StreamRequest } from './session/types.ts'
-export type { CompactOutcome } from './session/compact-turn.ts'
 
 const DEFAULT_CANCEL_GRACE_MS = 10_000
 const DEFAULT_START_TIMEOUT_MS = 120_000
@@ -69,7 +68,7 @@ export class CliSession {
   private readonly background: BackgroundWork
   private readonly subagents = new SubagentLog()
   private readonly inbox: CliInbox
-  private readonly compaction: CompactTurn
+  private readonly compaction = new Compaction()
 
   constructor(private readonly options: CliSessionOptions) {
     this.label = options.label
@@ -87,12 +86,7 @@ export class CliSession {
         this.seen = new Set([...this.seen, ...prompt.ids])
       },
       onEnd: (event, report) => {
-        this.tools.failOpen()
-        this.subagents.settleOpen()
-        this.permissions.cancelAll()
-        this.settings.releaseEfforts()
-        if (event.type === 'turn-end') this.readings.addTurn(event.usage)
-        if (report) this.events.push(event)
+        this.turnEnded(event, report)
       },
       steers: () => this.startup.acceptsSteering,
       onSteerError: (error) => this.options.onError?.(error),
@@ -110,7 +104,6 @@ export class CliSession {
       reading: () => this.reading(),
       onToolUpdate: (update) => this.background.observeToolUpdate(update),
     })
-    this.compaction = this.createCompaction()
     this.background = new BackgroundWork({
       turns: this.turns,
       target: () => this.target(),
@@ -120,6 +113,19 @@ export class CliSession {
       ...(options.onAutonomousTurn === undefined ? {} : { onAutonomousTurn: options.onAutonomousTurn }),
       ...(options.onError === undefined ? {} : { onError: options.onError }),
     })
+  }
+
+  private turnEnded(event: TurnEnd, report: boolean): void {
+    this.tools.failOpen()
+    this.subagents.settleOpen()
+    this.permissions.cancelAll()
+    this.settings.releaseEfforts()
+    if (event.type === 'turn-end') this.readings.addTurn(event.usage)
+    // Taken whether or not the end is read, so a cancelled turn's facts do not reach the next.
+    const notice = this.compaction.takeNotice()
+    if (!report) return
+    if (notice !== undefined) this.events.push({ type: 'text', notice: true, text: notice })
+    this.events.push(event)
   }
 
   private createStartup(): CliStartup {
@@ -134,18 +140,6 @@ export class CliSession {
         this.failure = failure
       },
       stopping: () => this.disposeRequested,
-    })
-  }
-
-  private createCompaction(): CompactTurn {
-    return new CompactTurn({
-      turns: this.turns,
-      acpSessionId: () => this.startup.acpSessionId,
-      failure: () => this.failure,
-      label: this.label,
-      cancel: () => {
-        if (this.turns.active && !this.turns.cancelling) this.turns.beginCancel(() => this.background.cancelTurn())
-      },
     })
   }
 
@@ -190,31 +184,26 @@ export class CliSession {
     return this.readings.tokenUsage
   }
 
-  /**
-   * The CLI's background work and subagents, each oldest first, then the latest `/compact`;
-   * empty for a CLI that reports none.
-   */
+  /** The CLI's background work and subagents, each oldest first; empty for a CLI that reports none. */
   get backgroundTasks(): readonly BackgroundTask[] {
-    return [...this.background.list, ...this.subagents.list, ...this.compaction.tasks]
+    return [...this.background.list, ...this.subagents.list]
   }
 
   /**
    * How many background tasks run, for the session list. Subagents are left out: they run
-   * within a turn, which the session list already shows. A compaction counts: it runs while
-   * the session looks idle, and a change in this count is what brings the task bar to show it.
+   * within a turn, which the session list already shows.
    */
   get runningBackgroundCount(): number {
-    const running = this.background.list.filter((task) => task.state === 'running').length
-    return this.compaction.running ? running + 1 : running
+    return this.background.list.filter((task) => task.state === 'running').length
   }
 
   /**
-   * Stop one of the CLI's background tasks, or a running `/compact`, as the task bar asks.
-   * @param taskId - the task, as the CLI or the compaction reported it.
+   * Stop one of the CLI's background tasks, as the task bar asks.
+   * @param taskId - the task, as the CLI reported it.
    * @returns whether the CLI stopped it; false for a task not running, or one it cannot stop.
    */
   stopBackgroundTask(taskId: string): Promise<boolean> {
-    return this.compaction.stop(taskId) ? Promise.resolve(true) : this.background.stop(taskId)
+    return this.background.stop(taskId)
   }
 
   /** The CLI's own modes, exactly as it last reported them. */
@@ -313,14 +302,9 @@ export class CliSession {
     }
   }
 
-  /**
-   * Run the CLI's own `/compact`, outside any harness turn; see `session/compact-turn.ts`.
-   * @param instructions - what followed the command, passed on unchanged; empty for none.
-   * @param signal - stops the compaction.
-   * @returns how it ended.
-   */
-  compact(instructions: string, signal: AbortSignal): Promise<CompactOutcome> {
-    return this.compaction.run(instructions, signal)
+  /** Whether the CLI offers `/compact`; undefined until it lists its commands. */
+  get offersCompact(): boolean | undefined {
+    return this.compaction.offered
   }
 
   /**
@@ -385,7 +369,7 @@ export class CliSession {
     // Told only now because a failed switch ends the harness turn, which clears the queue,
     // and the user still needs to hear this when they send again.
     if (this.startup.takeFreshNotice()) this.pushFreshSessionNotice()
-    this.turns.submit({ ids: input.ids, blocks })
+    this.turns.submit({ ids: input.ids, blocks, ...(isCompactPrompt(blocks) ? { exclusive: true } : {}) })
   }
 
   private async promptBlocks(input: UserInput, signal: AbortSignal | undefined): Promise<AcpContentBlock[]> {
@@ -423,7 +407,10 @@ export class CliSession {
     return {
       onUpdate: (update, sessionId) => {
         this.inbox.update(update, sessionId)
-        this.compaction.observe(update, sessionId)
+        // A subagent's session has commands and calls of its own, none of them this session's.
+        if (sessionId === undefined || sessionId === this.startup.acpSessionId) {
+          this.compaction.observe(update, this.reading())
+        }
       },
       onSubagent: (update) => {
         this.inbox.subagent(update)
@@ -488,12 +475,9 @@ export class CliSession {
     }
   }
 
-  /**
-   * Whether a harness turn is taking the CLI's output; while cancelling, the user has left it,
-   * and the plugin's own turn is read by whoever started it.
-   */
+  /** Whether a harness turn is taking the CLI's output; while cancelling, the user has left it. */
   private reading(): boolean {
-    return this.turns.active && !this.turns.cancelling && !this.turns.own
+    return this.turns.active && !this.turns.cancelling
   }
 
   private hasWork(): boolean {

@@ -1,9 +1,9 @@
 /**
  * CLI turns for one session: prompts waiting their turn, the turn in flight, and
  * cancelling it. Only one turn runs at a time. Steering sent mid-turn goes into the
- * running turn when the CLI takes it, and otherwise waits here to run as the next turn.
- * The turn in flight can also be one the CLI started on its own, with no prompt behind it,
- * or one of the plugin's own, such as `/compact`, which no harness step reads.
+ * running turn when the CLI takes it, and otherwise waits here to run as the next turn,
+ * except into a turn that runs alone, such as the CLI's `/compact`. The turn in flight can
+ * also be one the CLI started on its own, with no prompt behind it.
  * @module dsh-ccgui/session/turn-queue
  */
 
@@ -18,6 +18,8 @@ export type TurnEnd =
 export interface QueuedPrompt {
   readonly ids: readonly string[]
   readonly blocks: readonly AcpContentBlock[]
+  /** Runs alone: nothing is steered into it, and it is not steered into a running turn. */
+  readonly exclusive?: boolean
 }
 
 /** Where a turn is sent. */
@@ -66,8 +68,8 @@ export class TurnQueue {
   private heldEnd: TurnEnd | undefined
   /** The CLI's task for the turn in flight, when the CLI started that turn on its own. */
   private adoptedTask: string | undefined
-  /** Settles with the end of the turn in flight, when that turn is the plugin's own. */
-  private ownEnd: PromiseWithResolvers<TurnEnd> | undefined
+  /** Whether the turn in flight runs alone. */
+  private alone = false
 
   constructor(private readonly hooks: TurnHooks) {}
 
@@ -84,11 +86,6 @@ export class TurnQueue {
   /** The CLI's task for the turn in flight, when the CLI started that turn on its own. */
   get adopted(): string | undefined {
     return this.adoptedTask
-  }
-
-  /** Whether the turn in flight is the plugin's own, whose output no harness step reads. */
-  get own(): boolean {
-    return this.ownEnd !== undefined
   }
 
   /** Whether a turn is running or waiting, or a steer is still unanswered. */
@@ -117,7 +114,7 @@ export class TurnQueue {
    * @param prompt - the input.
    */
   submit(prompt: QueuedPrompt): void {
-    if (this.steering.length === 0 && !this.canSteer()) {
+    if (prompt.exclusive === true || (this.steering.length === 0 && !this.canSteer())) {
       this.enqueue(prompt)
       return
     }
@@ -141,22 +138,6 @@ export class TurnQueue {
     this.ended = Promise.withResolvers<void>()
     this.lifetime = new AbortController()
     return true
-  }
-
-  /**
-   * Run a turn of the plugin's own. Its end goes to the caller instead of the session's
-   * reader, and nothing is steered into it: input sent meanwhile waits to run after it.
-   * @param blocks - the prompt.
-   * @returns how the turn ended, or undefined, sending nothing, while the CLI is busy or
-   *   cannot take a turn.
-   */
-  runOwn(blocks: readonly AcpContentBlock[]): Promise<TurnEnd> | undefined {
-    const target = this.hooks.target()
-    if (this.busy || target === undefined) return undefined
-    const ownEnd = Promise.withResolvers<TurnEnd>()
-    this.ownEnd = ownEnd
-    this.start(target, { ids: [], blocks })
-    return ownEnd.promise
   }
 
   clearPending(): void {
@@ -190,16 +171,14 @@ export class TurnQueue {
     if (!this.running) return
     this.running = false
     this.adoptedTask = undefined
+    this.alone = false
     clearTimeout(this.cancelTimer)
     const wasCancelling = this.stopping
     this.stopping = false
     this.lifetime.abort()
-    const { ownEnd } = this
-    this.ownEnd = undefined
     // A steer the CLI declines becomes the next turn, and the reader must stay for it.
     this.heldEnd = !wasCancelling && this.steering.length > 0 ? event : undefined
-    this.hooks.onEnd(event, !wasCancelling && this.heldEnd === undefined && ownEnd === undefined)
-    ownEnd?.resolve(event)
+    this.hooks.onEnd(event, !wasCancelling && this.heldEnd === undefined)
     this.ended.resolve()
     this.pump()
   }
@@ -212,13 +191,10 @@ export class TurnQueue {
     const [next, ...rest] = this.pending
     if (next === undefined) return
     this.pending = rest
-    this.start(target, next)
-  }
-
-  private start(target: TurnTarget, next: QueuedPrompt): void {
     this.heldEnd = undefined
     this.hooks.onSend(next)
     this.running = true
+    this.alone = next.exclusive === true
     this.ended = Promise.withResolvers<void>()
     this.lifetime = new AbortController()
     target.transport.prompt(target.acpSessionId, next.blocks).then(
@@ -237,7 +213,7 @@ export class TurnQueue {
   }
 
   private canSteer(): boolean {
-    return this.running && !this.stopping && !this.own && this.pending.length === 0 && this.hooks.steers()
+    return this.running && !this.stopping && !this.alone && this.pending.length === 0 && this.hooks.steers()
   }
 
   private async steer(prompt: QueuedPrompt, generation: number): Promise<void> {

@@ -1,114 +1,96 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { RequestMessage, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { CliSession } from '../src/cli-session.ts'
 import type { PromptScript } from './fixtures/fake-transport.ts'
-import { collect, gate, setupWith, text, textOf, toolCall, toolUpdate, user } from './fixtures/cli-session-helpers.ts'
+import {
+  collect,
+  gate,
+  never,
+  setupWith,
+  text,
+  textOf,
+  toolCall,
+  toolCallOf,
+  toolResult,
+  toolUpdate,
+  user,
+} from './fixtures/cli-session-helpers.ts'
 
-const NOT_ABORTED = new AbortController().signal
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 const commands = (...names: string[]): SessionUpdate => ({
   sessionUpdate: 'available_commands_update',
   availableCommands: names.map((name) => ({ name, description: name })),
 })
 
-/** The compaction facts claude-agent-acp puts on its "Compact conversation" call for an AIR client. */
+/** The facts claude-agent-acp puts on its "Compact conversation" call for an AIR client. */
 const compactionMeta = (facts: object) => ({
   jetbrains: { air: { version: 1, contextCompaction: { version: 1, ...facts } } },
 })
 
-const compactionStarted = (): SessionUpdate =>
-  toolCall('compact-1', {
-    title: 'Compact conversation',
-    kind: 'think',
-    status: 'in_progress',
-    _meta: compactionMeta({}),
-  })
+const compactionStarted = (id = 'compact-1'): SessionUpdate =>
+  toolCall(id, { title: 'Compact conversation', kind: 'think', status: 'in_progress', _meta: compactionMeta({}) })
 
-/** A session whose CLI has started and listed `offered` as its commands. */
-async function startedWith(offered: readonly string[], scripts: readonly PromptScript[], steering = false) {
-  const listing: PromptScript = (t) => {
-    t.update(commands(...offered))
-    return 'end_turn'
+/** Run a whole harness turn, answering each mirrored call, as the agent loop would. */
+async function runTurn(session: CliSession, messages: readonly RequestMessage[]): Promise<StreamChunk[]> {
+  const chunks: StreamChunk[] = []
+  let history = [...messages]
+  for (;;) {
+    const step = await collect(session.stream({ messages: history }))
+    chunks.push(...step)
+    const call = step.find((chunk) => chunk.type === 'block-end' && chunk.block.type === 'tool-call')
+    if (call?.type !== 'block-end' || call.block.type !== 'tool-call') return chunks
+    await session.waitForTool(call.block.id, never)
+    history = [...history, toolResult()]
   }
-  const harness = setupWith({}, listing, ...scripts)
-  harness.fake.steering = steering
-  await collect(harness.session.stream({ messages: [user('1', 'hi')] }))
-  return harness
 }
 
-const started = (...scripts: PromptScript[]) => startedWith(['init', 'compact'], scripts)
-
-describe('CliSession compaction', () => {
-  it('sends /compact as a turn of its own and reads the facts Claude Code reports', async () => {
-    const { fake, session } = await started((t) => {
+describe("CliSession running the CLI's /compact", () => {
+  it('ends the turn with the compaction Claude Code reported, its status and facts arriving apart', async () => {
+    const { session } = setupWith({}, (t) => {
       t.update(compactionStarted())
+      t.update(toolUpdate('compact-1', { status: 'completed', _meta: compactionMeta({ trigger: 'manual' }) }))
       t.update(
         toolUpdate('compact-1', {
-          status: 'completed',
-          _meta: compactionMeta({ trigger: 'manual', preTokens: 142_000, postTokens: 19_000, durationMs: 38_000 }),
+          _meta: compactionMeta({ trigger: 'manual', preTokens: 142_000, postTokens: 19_400, durationMs: 38_200 }),
         }),
       )
       return 'end_turn'
     })
-    const outcome = await session.compact('', NOT_ABORTED)
-    expect(outcome).toEqual({
-      kind: 'compacted',
-      facts: { preTokens: 142_000, postTokens: 19_000, durationMs: 38_000 },
-    })
-    expect(fake.prompts.at(-1)).toEqual([{ type: 'text', text: '/compact' }])
+    const chunks = await runTurn(session, [user('1', '/compact')])
+    expect(textOf(chunks)).toContain('（已压缩上下文：约 142k → 19.4k tokens，用时 38 秒。）')
+    expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
   })
 
-  it('passes what follows the command on to the CLI unchanged', async () => {
-    const { fake, session } = await started(() => 'end_turn')
-    await session.compact('keep the API notes', NOT_ABORTED)
-    expect(fake.prompts.at(-1)).toEqual([{ type: 'text', text: '/compact keep the API notes' }])
-  })
-
-  it('counts a CLI that only says so in text, as Codex does, as compacted', async () => {
-    const { session } = await started((t) => {
-      t.update(text("*Context compacted to fit the model's context window.*\n\n"))
+  it('says so when the CLI compacted on its own', async () => {
+    const { session } = setupWith({}, (t) => {
+      t.update(text('working'))
+      t.update(compactionStarted())
+      t.update(toolUpdate('compact-1', { status: 'completed', _meta: compactionMeta({ trigger: 'auto' }) }))
       return 'end_turn'
     })
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'compacted', facts: {} })
+    expect(textOf(await runTurn(session, [user('1', 'go')]))).toContain('（已自动压缩上下文。）')
   })
 
-  it('keeps the compaction turn out of the next harness turn', async () => {
-    const { session } = await started(
-      (t) => {
-        t.update(compactionStarted())
-        t.update(text('Compacted.'))
-        return 'end_turn'
-      },
-      (t) => {
-        t.update(text('next answer'))
-        return 'end_turn'
-      },
-    )
-    await session.compact('', NOT_ABORTED)
-    const next = await collect(session.stream({ messages: [user('1', 'hi'), user('2', 'go on')] }))
-    expect(textOf(next)).toBe('next answer')
-    expect(next.some((chunk) => chunk.type === 'block-end' && chunk.block.type === 'tool-call')).toBe(false)
-  })
-
-  it('reports the error of a compaction the CLI says failed', async () => {
-    const { session } = await started((t) => {
+  it('reports a compaction that failed, with the error it gave', async () => {
+    const { session } = setupWith({}, (t) => {
       t.update(compactionStarted())
       t.update(
         toolUpdate('compact-1', {
           status: 'failed',
-          content: [{ type: 'content', content: { type: 'text', text: 'Compaction failed: Not enough messages' } }],
           _meta: compactionMeta({ trigger: 'manual', error: 'Not enough messages to compact.' }),
         }),
       )
       return 'end_turn'
     })
-    expect(await session.compact('', NOT_ABORTED)).toEqual({
-      kind: 'failed',
-      reason: 'Not enough messages to compact.',
-    })
+    expect(textOf(await runTurn(session, [user('1', '/compact')]))).toContain(
+      '（压缩上下文失败：Not enough messages to compact.）',
+    )
   })
 
   it('takes the error from the call itself when the facts carry none', async () => {
-    const { session } = await started((t) => {
+    const { session } = setupWith({}, (t) => {
       t.update(compactionStarted())
       t.update(
         toolUpdate('compact-1', {
@@ -121,225 +103,165 @@ describe('CliSession compaction', () => {
       )
       return 'end_turn'
     })
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'failed', reason: 'Compaction failed: API error' })
+    expect(textOf(await runTurn(session, [user('1', '/compact')]))).toContain(
+      '（压缩上下文失败：Compaction failed: API error）',
+    )
   })
 
-  it('falls back to the stop reason for a failure reported with no words at all', async () => {
-    const { session } = await started((t) => {
+  it('leaves the text of a CLI that says it in words, as Codex does, as it is', async () => {
+    const { session } = setupWith({}, (t) => {
+      t.update(text('*Context compacted.*'))
+      return 'end_turn'
+    })
+    expect(textOf(await runTurn(session, [user('1', '/compact')]))).toBe('*Context compacted.*')
+  })
+
+  it('says nothing of a compaction still running, or of a call that is no compaction', async () => {
+    const { session } = setupWith({}, (t) => {
       t.update(compactionStarted())
-      t.update(toolUpdate('compact-1', { status: 'failed' }))
+      t.update(toolCall('a', { status: 'completed' }))
       return 'end_turn'
     })
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'failed', reason: 'end_turn' })
+    expect(textOf(await runTurn(session, [user('1', '/compact')]))).toBe('')
   })
 
-  it('falls back to what the CLI said when a turn ends some other way', async () => {
-    const { session } = await started((t): StopReason => {
-      t.update(text('Usage: /compact (no arguments)'))
-      return 'refusal'
-    })
-    expect(await session.compact('now', NOT_ABORTED)).toEqual({
-      kind: 'failed',
-      reason: 'Usage: /compact (no arguments)',
-    })
-  })
-
-  it('names the stop reason when the CLI says nothing', async () => {
-    const { session } = await started(() => 'max_turn_requests')
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'failed', reason: 'max_turn_requests' })
-  })
-
-  it('does nothing before the CLI has started', async () => {
-    const { fake, session } = setupWith({})
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'not-started' })
-    expect(fake.prompts).toEqual([])
-  })
-
-  it('refuses a CLI that does not offer /compact, rather than sending the text to its model', async () => {
-    const { fake, session } = await startedWith(['init'], [])
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'unsupported' })
-    expect(fake.prompts).toHaveLength(1)
-  })
-
-  it('refuses a CLI that never listed its commands', async () => {
-    const { fake, session } = setupWith({}, () => 'end_turn')
-    await collect(session.stream({ messages: [user('1', 'hi')] }))
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'unsupported' })
-    expect(fake.prompts).toHaveLength(1)
-  })
-
-  it('follows a later list of commands', async () => {
-    const { fake, session } = await startedWith(['compact'], [() => 'end_turn'])
-    fake.update(commands('init'))
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'unsupported' })
-  })
-
-  it('ignores a list of commands from a subagent session', async () => {
-    const { fake, session } = await started(() => 'end_turn')
-    fake.update(commands('init'), 'sub-1')
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'compacted', facts: {} })
-  })
-
-  it('refuses while a turn is running', async () => {
-    const release = gate()
-    const { fake, session } = await started(async (): Promise<StopReason> => {
-      await release.wait
-      return 'end_turn'
-    })
-    const turn = collect(session.stream({ messages: [user('1', 'hi'), user('2', 'work')] }))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(await session.compact('', NOT_ABORTED)).toEqual({ kind: 'busy' })
-    release.open()
-    await turn
-    expect(fake.prompts).toHaveLength(2)
-  })
-
-  it('cancels the CLI turn when the command is cancelled', async () => {
-    const cancelled = gate()
-    const { fake, session } = await started(async (): Promise<StopReason> => {
-      await cancelled.wait
-      return 'cancelled'
-    })
-    const controller = new AbortController()
-    const outcome = session.compact('', controller.signal)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    controller.abort()
+  it('keeps a compaction from a turn that was stopped out of the next one', async () => {
+    const stopped = gate()
+    const { fake, session } = setupWith(
+      {},
+      async (t): Promise<StopReason> => {
+        t.update(compactionStarted())
+        t.update(toolUpdate('compact-1', { status: 'completed', _meta: compactionMeta({ trigger: 'manual' }) }))
+        await stopped.wait
+        return 'cancelled'
+      },
+      (t) => {
+        t.update(text('next'))
+        return 'end_turn'
+      },
+    )
+    // The harness reads the first step, then the user stops the turn and it reads no more.
+    await collect(session.stream({ messages: [user('1', '/compact')] }))
+    session.abandonTurn()
     expect(fake.cancelled).toEqual(['acp-1'])
-    cancelled.open()
-    expect(await outcome).toEqual({ kind: 'cancelled' })
+    stopped.open()
+    await tick()
+    const next = await runTurn(session, [user('1', '/compact'), user('2', 'go on')])
+    expect(textOf(next)).toBe('next')
   })
 
-  it('sends nothing for a command cancelled before it started', async () => {
-    const { fake, session } = await started()
-    const controller = new AbortController()
-    controller.abort()
-    expect(await session.compact('', controller.signal)).toEqual({ kind: 'cancelled' })
-    expect(fake.prompts).toHaveLength(1)
+  it('ignores a compaction outside a turn, and one of a subagent', async () => {
+    const { fake, session } = setupWith(
+      {},
+      (t) => {
+        t.update(text('hi'))
+        return 'end_turn'
+      },
+      (t) => {
+        t.update(compactionStarted('sub-compact'))
+        t.update(
+          toolUpdate('sub-compact', { status: 'completed', _meta: compactionMeta({ trigger: 'auto' }) }),
+          'sub-1',
+        )
+        t.update(text('done'))
+        return 'end_turn'
+      },
+    )
+    await runTurn(session, [user('1', 'hi')])
+    fake.update(compactionStarted('idle'))
+    fake.update(toolUpdate('idle', { status: 'completed', _meta: compactionMeta({ trigger: 'auto' }) }))
+    const next = await runTurn(session, [user('1', 'hi'), user('2', 'go')])
+    expect(textOf(next)).not.toContain('压缩')
   })
 
-  it('reports a CLI that exits during the compaction', async () => {
-    const exited = gate()
-    const { fake, session } = await started(async (): Promise<StopReason> => {
-      await exited.wait
-      return 'end_turn'
-    })
-    const outcome = session.compact('', NOT_ABORTED)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    fake.close(new Error('killed'))
-    const result = await outcome
-    expect(result.kind).toBe('failed')
-    expect(result.kind === 'failed' ? result.reason : '').toContain('killed')
-  })
-
-  it('reports a dead session without sending anything', async () => {
-    const { fake, session } = await started()
-    fake.close(new Error('gone'))
-    const result = await session.compact('', NOT_ABORTED)
-    expect(result.kind).toBe('failed')
-    expect(fake.prompts).toHaveLength(1)
-  })
-
-  it('queues a message sent during the compaction instead of steering it into the compaction', async () => {
-    const release = gate()
-    const held: PromptScript = async (): Promise<StopReason> => {
-      await release.wait
-      return 'end_turn'
+  /**
+   * A turn that reports one finished call, then waits for `more`. The harness hands over a
+   * message sent meanwhile at the step after that call, the only point it does so.
+   */
+  function callThenWait(prompt: string, call: SessionUpdate, finished: SessionUpdate) {
+    const more = gate()
+    const { fake, session } = setupWith(
+      {},
+      async (t): Promise<StopReason> => {
+        t.update(call)
+        t.update(finished)
+        await more.wait
+        return 'end_turn'
+      },
+      (t) => {
+        t.update(text('after it'))
+        return 'end_turn'
+      },
+    )
+    fake.steering = true
+    const messages = [user('1', prompt)]
+    const secondStep = async (): Promise<StreamChunk[]> => {
+      const first = await collect(session.stream({ messages }))
+      await session.waitForTool(toolCallOf(first).id, never)
+      return collect(session.stream({ messages: [...messages, toolResult(), user('2', 'more')] }))
     }
-    const after: PromptScript = (t) => {
-      t.update(text('after compaction'))
-      return 'end_turn'
-    }
-    const { fake, session } = await startedWith(['compact'], [held, after], true)
-    const compaction = session.compact('', NOT_ABORTED)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const next = collect(session.stream({ messages: [user('1', 'hi'), user('2', 'more')] }))
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    return { fake, more, secondStep }
+  }
+
+  it('runs /compact alone: a message sent meanwhile waits for it instead of being steered in', async () => {
+    const { fake, more, secondStep } = callThenWait(
+      '/compact keep the API notes',
+      compactionStarted(),
+      toolUpdate('compact-1', { status: 'completed', _meta: compactionMeta({ trigger: 'manual' }) }),
+    )
+    const second = secondStep()
+    await tick()
+    await tick()
     expect(fake.steered).toEqual([])
-    release.open()
-    await compaction
-    expect(textOf(await next)).toBe('after compaction')
-    expect(fake.prompts.at(-1)).toEqual([{ type: 'text', text: 'more' }])
+    more.open()
+    expect(textOf(await second)).toContain('after it')
+    expect(fake.prompts).toEqual([
+      [{ type: 'text', text: '/compact keep the API notes' }],
+      [{ type: 'text', text: 'more' }],
+    ])
+  })
+
+  it('still steers into a turn whose message only starts like the command', async () => {
+    const { fake, more, secondStep } = callThenWait(
+      '/compactness of the code',
+      toolCall('a', { status: 'in_progress' }),
+      toolUpdate('a', { status: 'completed' }),
+    )
+    fake.steerScript = () => {
+      setImmediate(more.open)
+      return 'injected'
+    }
+    await secondStep()
+    expect(fake.steered).toEqual([[{ type: 'text', text: 'more' }]])
   })
 })
 
-describe('CliSession compaction in the task bar', () => {
-  const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
-
-  it('shows a running compaction, so the wait does not look like a hang, and stops it on request', async () => {
-    const cancelled = gate()
-    const { fake, session } = await started(async (): Promise<StopReason> => {
-      await cancelled.wait
-      return 'cancelled'
-    })
-    const outcome = session.compact('', NOT_ABORTED)
-    await tick()
-    const [task] = session.backgroundTasks
-    expect(task).toMatchObject({
-      name: '压缩上下文',
-      taskType: 'compaction',
-      state: 'running',
-      canStop: true,
-      startedAt: expect.any(Number) as number,
-    })
-    expect(task?.description).toContain('OpenCode')
-    expect(session.runningBackgroundCount).toBe(1)
-    expect(await session.stopBackgroundTask(task?.id ?? '')).toBe(true)
-    expect(fake.cancelled).toEqual(['acp-1'])
-    cancelled.open()
-    expect(await outcome).toEqual({ kind: 'cancelled' })
-    expect(session.backgroundTasks).toMatchObject([{ state: 'stopped', endedAt: expect.any(Number) as number }])
-    expect(session.runningBackgroundCount).toBe(0)
-    expect(await session.stopBackgroundTask(task?.id ?? '')).toBe(false)
-  })
-
-  it('names what the user asked for in the description', async () => {
-    const release = gate()
-    const { session } = await started(async (): Promise<StopReason> => {
-      await release.wait
+describe('CliSession knowing whether the CLI offers /compact', () => {
+  async function listing(...updates: [SessionUpdate, string?][]) {
+    const script: PromptScript = (t) => {
+      for (const [update, sessionId] of updates) t.update(update, sessionId)
       return 'end_turn'
-    })
-    const outcome = session.compact('keep the API notes', NOT_ABORTED)
-    await tick()
-    expect(session.backgroundTasks[0]?.description).toContain('keep the API notes')
-    release.open()
-    await outcome
+    }
+    const { fake, session } = setupWith({}, script)
+    await runTurn(session, [user('1', 'hi')])
+    return { fake, session }
+  }
+
+  it('does not know before the CLI lists its commands', async () => {
+    const { session } = await listing()
+    expect(session.offersCompact).toBeUndefined()
   })
 
-  it('leaves a finished compaction in the bar as completed', async () => {
-    const { session } = await started(() => 'end_turn')
-    await session.compact('', NOT_ABORTED)
-    expect(session.backgroundTasks).toMatchObject([{ taskType: 'compaction', state: 'completed' }])
-    expect(session.runningBackgroundCount).toBe(0)
+  it('follows the list the CLI gives, and a later one', async () => {
+    const { fake, session } = await listing([commands('init', 'compact')])
+    expect(session.offersCompact).toBe(true)
+    fake.update(commands('init'))
+    expect(session.offersCompact).toBe(false)
   })
 
-  it('keeps the reason of a failed compaction', async () => {
-    const { session } = await started((t): StopReason => {
-      t.update(text('Usage: /compact (no arguments)'))
-      return 'refusal'
-    })
-    await session.compact('now', NOT_ABORTED)
-    expect(session.backgroundTasks).toMatchObject([{ state: 'failed', summary: 'Usage: /compact (no arguments)' }])
-  })
-
-  it('shows only the latest compaction', async () => {
-    const { session } = await started(
-      () => 'end_turn',
-      () => 'end_turn',
-    )
-    await session.compact('', NOT_ABORTED)
-    await session.compact('', NOT_ABORTED)
-    expect(session.backgroundTasks).toHaveLength(1)
-  })
-
-  it('adds nothing for a compaction that never reached the CLI', async () => {
-    const { session } = await startedWith(['init'], [])
-    await session.compact('', NOT_ABORTED)
-    expect(session.backgroundTasks).toEqual([])
-  })
-
-  it('still hands a stop for any other task to the CLI', async () => {
-    const { fake, session } = await started()
-    expect(await session.stopBackgroundTask('task-1')).toBe(false)
-    expect(fake.stoppedTasks).toEqual([])
+  it('ignores the list of a subagent session', async () => {
+    const { fake, session } = await listing([commands('compact')])
+    fake.update(commands('init'), 'sub-1')
+    expect(session.offersCompact).toBe(true)
   })
 })

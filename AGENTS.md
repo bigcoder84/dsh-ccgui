@@ -54,11 +54,11 @@ lint 强制的上限：源码单文件 500 行、测试单文件 800 行（都�
 |---|---|
 | `src/index.ts` | 插件入口：配置 schema，把各部分接到宿主的 llm / agents / subprocess / tools 服务 |
 | `src/cli-session.ts` | 一个会话的总调度：启动、准备 step、把 CLI 事件接到下面各模块 |
-| `src/session/` | `CliSession` 的协作对象：启动（cli-startup）、连接（connect）、回合队列（turn-queue）、`/compact` 回合（compact-turn）、工具镜像（tool-mirror、drive-tool）、权限队列（permission-queue）、CLI 提问（cli-questions）、模型（model-state）、读取 step（read-step）、结束原因（outcomes） |
+| `src/session/` | `CliSession` 的协作对象：启动（cli-startup）、连接（connect）、回合队列（turn-queue）、`/compact` 的命令列表、独占回合和结果提示（compaction）、工具镜像（tool-mirror、drive-tool）、权限队列（permission-queue）、CLI 提问（cli-questions）、模型（model-state）、读取 step（read-step）、结束原因（outcomes） |
 | `src/user-prompts.ts`、`src/elicitation.ts` | 代表 CLI 问用户：权限请求交给审批服务，提问交给提问服务；ACP 表单提问和 DSH 提问卡片之间的转换 |
 | `src/stdio-transport.ts`、`src/transport.ts` | ACP 传输：子进程和协议细节 |
 | `src/session-registry.ts`、`src/adapter.ts`、`src/cli-tool.ts` | 会话注册、作为模型提供方接入、镜像工具 |
-| `src/compact-command.ts` | CLI 会话里的 `/compact`：只给 CLI 会话注册、覆盖 DSH 自己的同名命令，交给 CLI 压缩 |
+| `src/compact-command.ts` | CLI 会话里的 `/compact`：只给 CLI 会话注册、覆盖 DSH 自己的同名命令，作为下一条消息交给 CLI 压缩 |
 | `src/client/` | 浏览器端 UI：CLI 切换器、模型菜单、图标 |
 | `src/usage/`、`src/client/usage/` | 额度圆环（Claude / Codex 订阅额度）的 Node 端和浏览器端，独立的包：只经由各自的 `index.ts` 对外，两端只共享 `src/constants.ts` 里的路由名（`pnpm arch` 强制） |
 

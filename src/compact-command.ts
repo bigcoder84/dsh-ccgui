@@ -1,24 +1,24 @@
 /**
  * `/compact` in a CLI session. The harness's own `/compact` compacts its copy of the history,
- * which a CLI never reads, so a session on a CLI route takes the command over and has the
- * CLI compact its own context. The command is registered for each such session alone, which
- * shadows the harness's command there and leaves every other session with the harness's own.
+ * which a CLI never reads, so a session on a CLI route takes the command over. The command is
+ * registered for each such session alone, which shadows the harness's command there and leaves
+ * every other session with the harness's own.
  *
- * It runs as maintenance of the session, as the harness's own compaction does: the harness
- * refuses it while a turn runs, and holds a message sent meanwhile until it is done.
+ * The command only hands `/compact` on as the session's next message, and the CLI compacts in
+ * an ordinary turn: one that starts or reattaches the CLI as any message does, shows that it
+ * runs, can be stopped, and waits behind a turn already running. The command itself returns at
+ * once, so the composer is never held for as long as a compaction takes.
  * @module dsh-ccgui/compact-command
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { CompactOutcome } from './session/compact-turn.ts'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 
 const COMMAND_NAME = 'compact'
 const DESCRIPTION = '让 CLI 压缩它自己的对话上下文'
 const INPUT_HINT = '压缩时的要求（可不填，Claude Code 支持）'
 const NOT_A_CLI = '这个会话已不在 CLI 上，请重新输入 /compact。'
-const TOKENS_PER_K = 1000
-const MS_PER_SECOND = 1000
 
 /** A command's outcome, as the harness's command registry takes it. */
 export type CommandResult =
@@ -29,8 +29,6 @@ export interface CommandInvocation {
   readonly agent: Agent
   /** What followed the command name, separating whitespace included. */
   readonly rawInput: string
-  /** Owned by the request that dispatched the command. */
-  readonly signal: AbortSignal
 }
 
 /** A command, as the registry takes it. */
@@ -39,7 +37,7 @@ export interface CommandDefinition {
   readonly description: string
   /** Declared so that text after the command reaches the handler instead of the model. */
   readonly input?: { readonly hint: string }
-  readonly handler: (invocation: CommandInvocation) => Promise<CommandResult>
+  readonly handler: (invocation: CommandInvocation) => CommandResult
 }
 
 /**
@@ -61,53 +59,18 @@ declare module '@deepseek-ai/cordis' {
 export interface CompactCommandDeps {
   readonly isCliRoute: (provider: string) => boolean
   readonly labelFor: (provider: string) => string | undefined
-  readonly compact: (
-    sessionId: string,
-    provider: string,
-    instructions: string,
-    signal: AbortSignal,
-  ) => Promise<CompactOutcome>
+  /** Whether the session's CLI offers `/compact`; undefined while it has not said. */
+  readonly offersCompact: (sessionId: string, provider: string) => boolean | undefined
   /** Register the definition for this agent alone. @returns its removal. */
   readonly install: (agent: Agent, definition: CommandDefinition) => () => Promise<void>
   readonly onError: (error: unknown) => void
 }
 
-function tokens(count: number): string {
-  return count < TOKENS_PER_K ? String(count) : `${String(Number((count / TOKENS_PER_K).toFixed(1)))}k`
-}
-
-/**
- * Put how a `/compact` ended into words for the command's result.
- * @param label - the CLI's display name.
- * @param outcome - how it ended.
- * @returns the result the harness shows.
- */
-export function compactResult(label: string, outcome: CompactOutcome): CommandResult {
-  switch (outcome.kind) {
-    case 'compacted': {
-      const { preTokens, postTokens, durationMs } = outcome.facts
-      const sizes =
-        preTokens === undefined || postTokens === undefined
-          ? ''
-          : `：约 ${tokens(preTokens)} → ${tokens(postTokens)} tokens`
-      const time = durationMs === undefined ? '' : `，用时 ${String(Math.round(durationMs / MS_PER_SECOND))} 秒`
-      return { kind: 'success', text: `已压缩 ${label} 的上下文${sizes}${time}。` }
-    }
-    case 'failed':
-      return { kind: 'error', text: `${label} 压缩失败：${outcome.reason}` }
-    case 'unsupported':
-      return { kind: 'error', text: `${label} 没有提供 /compact。` }
-    case 'not-started':
-      return { kind: 'error', text: `${label} 还没在这个会话里运行，发一条消息后再用 /compact。` }
-    case 'busy':
-      return { kind: 'error', text: busyText(label) }
-    case 'cancelled':
-      return { kind: 'error', text: '已取消压缩。' }
-  }
-}
-
-function busyText(label: string): string {
-  return `${label} 正在运行，等这一轮结束再压缩。`
+/** Whether the session has talked to this CLI: with nothing said, there is nothing to compact. */
+function hasConversation(agent: Agent, provider: string): boolean {
+  return agent.session
+    .deriveMessages()
+    .some((message) => message.role === 'assistant' && message.source.provider === provider)
 }
 
 /** The sessions whose `/compact` is the CLI's, kept in step with the provider each is on. */
@@ -157,22 +120,24 @@ export class CompactCommands {
     }
   }
 
-  private async run({ agent, rawInput, signal }: CommandInvocation): Promise<CommandResult> {
+  private run({ agent, rawInput }: CommandInvocation): CommandResult {
     const provider = agent.model.current()?.provider
     // The command is withdrawn when the session leaves the CLI; this covers the moment between.
     if (provider === undefined || !this.deps.isCliRoute(provider)) return { kind: 'error', text: NOT_A_CLI }
     const label = this.deps.labelFor(provider) ?? provider
-    let running: Promise<CompactOutcome>
-    try {
-      running = agent.runMaintenance((agentSignal) =>
-        this.deps.compact(agent.id, provider, rawInput.trim(), AbortSignal.any([agentSignal, signal])),
-      )
-    } catch (_error: unknown) {
-      // The harness refuses maintenance at once while the session already has work; that
-      // refusal is the answer, so the error itself has nothing more to tell the user.
-      return { kind: 'error', text: busyText(label) }
+    // A CLI that has not started yet has not said; it is given the benefit of the doubt.
+    if (this.deps.offersCompact(agent.id, provider) === false) {
+      return { kind: 'error', text: `${label} 没有提供 /compact。` }
     }
-    return compactResult(label, await running)
+    if (!hasConversation(agent, provider)) {
+      return { kind: 'error', text: `这个会话里还没有和 ${label} 的对话，没有可压缩的内容。` }
+    }
+    const instructions = rawInput.trim()
+    const text = instructions === '' ? `/${COMMAND_NAME}` : `/${COMMAND_NAME} ${instructions}`
+    // Read first: handing the message on can wake an idle session at once.
+    const queued = agent.status === 'running'
+    agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+    return { kind: 'success', text: queued ? `这一轮结束后交给 ${label} 压缩。` : `已交给 ${label} 压缩。` }
   }
 }
 
@@ -185,7 +150,7 @@ function installFor(agent: Agent, definition: CommandDefinition): () => Promise<
 }
 
 /** The routes and the compaction, as the plugin's session registry offers them. */
-type CompactRoutes = Pick<CompactCommandDeps, 'isCliRoute' | 'labelFor' | 'compact'>
+type CompactRoutes = Pick<CompactCommandDeps, 'isCliRoute' | 'labelFor' | 'offersCompact'>
 
 /**
  * Keep `/compact` the CLI's in every session on a CLI route, for as long as the harness offers
@@ -202,7 +167,7 @@ export function followCompactCommand(ctx: Context, routes: CompactRoutes): void 
       // Called through the object, never copied off it: the registry's methods live on its class.
       isCliRoute: (provider) => routes.isCliRoute(provider),
       labelFor: (provider) => routes.labelFor(provider),
-      compact: (sessionId, provider, instructions, signal) => routes.compact(sessionId, provider, instructions, signal),
+      offersCompact: (sessionId, provider) => routes.offersCompact(sessionId, provider),
       install: installFor,
       onError: (error) => {
         warn(`ccgui: could not withdraw /compact: ${String(error)}`)

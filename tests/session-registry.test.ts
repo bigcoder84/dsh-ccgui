@@ -828,27 +828,17 @@ describe('ptcWrapFor', () => {
   })
 })
 
-describe('compact', () => {
-  const signal = new AbortController().signal
-
-  it('hands the command to the CLI the session runs on', async () => {
-    const compact = vi.fn(() => Promise.resolve({ kind: 'compacted' as const, facts: {} }))
-    const { registry } = setup({ createSession: vi.fn(() => fakeSession({ compact })) })
+describe('offersCompact', () => {
+  it('answers for the CLI the session runs on', () => {
+    const { registry } = setup({ createSession: vi.fn(() => fakeSession({ offersCompact: true })) })
     registry.resolveSession('cli-x', 'dsh-1')
-    expect(await registry.compact('dsh-1', 'cli-x', 'keep notes', signal)).toEqual({ kind: 'compacted', facts: {} })
-    expect(compact).toHaveBeenCalledWith('keep notes', signal)
+    expect(registry.offersCompact('dsh-1', 'cli-x')).toBe(true)
   })
 
-  it('reports a session whose CLI has not been started', async () => {
-    const { registry } = setup()
-    expect(await registry.compact('dsh-1', 'cli-x', '', signal)).toEqual({ kind: 'not-started' })
-  })
-
-  it('does not hand it to a CLI the session has since left', async () => {
-    const compact = vi.fn()
-    const { registry } = setup({ createSession: vi.fn(() => fakeSession({ compact })) })
+  it('does not know for a session whose CLI has not started, or one it has since left', () => {
+    const { registry } = setup({ createSession: vi.fn(() => fakeSession({ offersCompact: false })) })
+    expect(registry.offersCompact('dsh-1', 'cli-x')).toBeUndefined()
     registry.resolveSession('cli-x', 'dsh-1')
-    expect(await registry.compact('dsh-1', 'cli-y', '', signal)).toEqual({ kind: 'not-started' })
-    expect(compact).not.toHaveBeenCalled()
+    expect(registry.offersCompact('dsh-1', 'cli-y')).toBeUndefined()
   })
 })

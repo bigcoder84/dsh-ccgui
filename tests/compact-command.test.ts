@@ -1,44 +1,62 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { Message } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
-import { CompactCommands, compactResult, followCompactCommand } from '../src/compact-command.ts'
+import { CompactCommands, followCompactCommand } from '../src/compact-command.ts'
 import type { CommandDefinition, CompactCommandDeps } from '../src/compact-command.ts'
-import type { CompactOutcome } from '../src/cli-session.ts'
 import { CliSessionRegistry } from '../src/session-registry.ts'
+import type { RegistryDeps } from '../src/session-registry.ts'
 import { fakeCommands } from './fixtures/fake-commands.ts'
 import type { FakeRegistry } from './fixtures/fake-commands.ts'
-import type { RegistryDeps } from '../src/session-registry.ts'
 
-const NOT_ABORTED = new AbortController().signal
+const reply = (provider: string): Message =>
+  ({
+    id: `a-${provider}`,
+    role: 'assistant',
+    content: [{ type: 'text', text: 'hi' }],
+    source: { kind: 'model', provider, model: 'default' },
+  }) as unknown as Message
 
 interface TestAgent {
   readonly agent: Agent
+  /** The messages the command handed on as follow-up turns. */
+  readonly followups: readonly Message[]
   /** Point the session at another provider, as the model picker would. */
   readonly choose: (provider: string | undefined) => void
-  /** Make the next maintenance task refuse, as for a session that is busy. */
-  readonly busy: () => void
+  /** Mark a turn as running, or not. */
+  readonly running: (value: boolean) => void
 }
 
-function testAgent(id = 'dsh-1', provider: string | undefined = 'cli-claude', ctx?: Context): TestAgent {
+function testAgent(
+  id = 'dsh-1',
+  provider: string | undefined = 'cli-claude',
+  ctx?: Context,
+  history: readonly Message[] = [reply('cli-claude')],
+): TestAgent {
   let current: string | undefined = provider
-  let refuse = false
+  let status: 'idle' | 'running' = 'idle'
+  const followups: Message[] = []
   const agent = {
     id,
     ctx,
     model: { current: () => (current === undefined ? undefined : { provider: current, model: 'default' }) },
-    runMaintenance: <T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> => {
-      if (refuse) throw new Error(`agent "${id}" already has active work`)
-      return task(NOT_ABORTED)
+    session: { deriveMessages: () => history },
+    get status() {
+      return status
+    },
+    followup: (message: Message) => {
+      followups.push(message)
     },
   } as unknown as Agent
   return {
     agent,
+    followups,
     choose: (next) => {
       current = next
     },
-    busy: () => {
-      refuse = true
+    running: (value) => {
+      status = value ? 'running' : 'idle'
     },
   }
 }
@@ -49,12 +67,12 @@ interface Installed {
   disposed: boolean
 }
 
-function setup(compact: CompactCommandDeps['compact'] = () => Promise.resolve({ kind: 'compacted', facts: {} })) {
+function setup(offersCompact: CompactCommandDeps['offersCompact'] = () => undefined) {
   const installed: Installed[] = []
   const deps: CompactCommandDeps = {
     isCliRoute: (provider) => provider.startsWith('cli-'),
     labelFor: (provider) => (provider === 'cli-claude' ? 'Claude Code' : undefined),
-    compact: vi.fn(compact),
+    offersCompact: vi.fn(offersCompact),
     install: (agent, definition) => {
       const entry: Installed = { agent, definition, disposed: false }
       installed.push(entry)
@@ -76,45 +94,15 @@ function onlyDefinition(installed: readonly Installed[]): CommandDefinition {
   return entry.definition
 }
 
-describe('compactResult', () => {
-  it('shows the token counts and the time the CLI reported', () => {
-    const outcome: CompactOutcome = {
-      kind: 'compacted',
-      facts: { preTokens: 142_000, postTokens: 19_400, durationMs: 38_200 },
-    }
-    expect(compactResult('Claude Code', outcome)).toEqual({
-      kind: 'success',
-      text: '已压缩 Claude Code 的上下文：约 142k → 19.4k tokens，用时 38 秒。',
-    })
-  })
+/** Take the command over for `test`'s agent and run it with `rawInput`. */
+function runFor(test: TestAgent, rawInput = '', offersCompact?: CompactCommandDeps['offersCompact']) {
+  const { commands, installed, deps } = setup(offersCompact)
+  commands.sync(test.agent)
+  return { result: onlyDefinition(installed).handler({ agent: test.agent, rawInput }), deps }
+}
 
-  it('says only that it compacted when the CLI gave no figures', () => {
-    expect(compactResult('Codex CLI', { kind: 'compacted', facts: {} })).toEqual({
-      kind: 'success',
-      text: '已压缩 Codex CLI 的上下文。',
-    })
-  })
-
-  it('leaves out the token counts unless both are known', () => {
-    expect(compactResult('Claude Code', { kind: 'compacted', facts: { preTokens: 800, durationMs: 400 } })).toEqual({
-      kind: 'success',
-      text: '已压缩 Claude Code 的上下文，用时 0 秒。',
-    })
-  })
-
-  it.each<[CompactOutcome, string]>([
-    [{ kind: 'failed', reason: 'Not enough messages' }, 'Claude Code 压缩失败：Not enough messages'],
-    [{ kind: 'unsupported' }, 'Claude Code 没有提供 /compact。'],
-    [{ kind: 'not-started' }, 'Claude Code 还没在这个会话里运行，发一条消息后再用 /compact。'],
-    [{ kind: 'busy' }, 'Claude Code 正在运行，等这一轮结束再压缩。'],
-    [{ kind: 'cancelled' }, '已取消压缩。'],
-  ])('explains %o', (outcome, text) => {
-    expect(compactResult('Claude Code', outcome)).toEqual({ kind: 'error', text })
-  })
-})
-
-describe('CompactCommands', () => {
-  it('takes over /compact in a session on a CLI', () => {
+describe('CompactCommands taking the command over', () => {
+  it('takes over /compact in a session on a CLI, with a hint for what may follow it', () => {
     const { commands, installed } = setup()
     const { agent } = testAgent()
     commands.sync(agent)
@@ -173,65 +161,69 @@ describe('CompactCommands', () => {
       expect(deps.onError).toHaveBeenCalledWith(new Error('stuck'))
     })
   })
+})
 
-  it('compacts the CLI as maintenance of the session, passing the input on trimmed', async () => {
-    const { commands, installed, deps } = setup(() =>
-      Promise.resolve({ kind: 'compacted', facts: { preTokens: 5000, postTokens: 1000 } }),
-    )
-    const { agent } = testAgent()
-    commands.sync(agent)
-    const result = await onlyDefinition(installed).handler({ agent, rawInput: '  keep notes ', signal: NOT_ABORTED })
-    expect(result).toEqual({ kind: 'success', text: '已压缩 Claude Code 的上下文：约 5k → 1k tokens。' })
-    expect(deps.compact).toHaveBeenCalledWith('dsh-1', 'cli-claude', 'keep notes', expect.any(AbortSignal))
+describe('CompactCommands running /compact', () => {
+  it("hands /compact on as the session's next message from the user, and returns at once", () => {
+    const test = testAgent()
+    const { result } = runFor(test)
+    expect(result).toEqual({ kind: 'success', text: '已交给 Claude Code 压缩。' })
+    expect(test.followups).toMatchObject([
+      { role: 'user', content: [{ type: 'text', text: '/compact' }], source: { kind: 'user' } },
+    ])
   })
 
-  it('stops the compaction when the command is cancelled', async () => {
-    let seen: AbortSignal | undefined
-    const { commands, installed } = setup((_id, _provider, _input, signal) => {
-      seen = signal
-      return Promise.resolve({ kind: 'cancelled' })
+  it('passes what followed the command on, trimmed', () => {
+    const test = testAgent()
+    runFor(test, '  keep the API notes ')
+    expect(test.followups).toMatchObject([{ content: [{ type: 'text', text: '/compact keep the API notes' }] }])
+  })
+
+  it('says it waits for a turn already running', () => {
+    const test = testAgent()
+    test.running(true)
+    expect(runFor(test).result).toEqual({ kind: 'success', text: '这一轮结束后交给 Claude Code 压缩。' })
+    expect(test.followups).toHaveLength(1)
+  })
+
+  it('goes ahead while the CLI has not said whether it offers /compact', () => {
+    const test = testAgent()
+    const { deps } = runFor(test, '', () => undefined)
+    expect(deps.offersCompact).toHaveBeenCalledWith('dsh-1', 'cli-claude')
+    expect(test.followups).toHaveLength(1)
+  })
+
+  it('refuses a CLI that does not offer /compact, rather than sending the text to its model', () => {
+    const test = testAgent('dsh-1', 'cli-other')
+    expect(runFor(test, '', () => false).result).toEqual({ kind: 'error', text: 'cli-other 没有提供 /compact。' })
+    expect(test.followups).toEqual([])
+  })
+
+  it('refuses a session that has not talked to this CLI, since there is nothing to compact', () => {
+    const fresh = testAgent('dsh-1', 'cli-claude', undefined, [])
+    expect(runFor(fresh).result).toEqual({
+      kind: 'error',
+      text: '这个会话里还没有和 Claude Code 的对话，没有可压缩的内容。',
     })
-    const { agent } = testAgent()
-    commands.sync(agent)
-    const controller = new AbortController()
-    await onlyDefinition(installed).handler({ agent, rawInput: '', signal: controller.signal })
-    controller.abort()
-    expect(seen?.aborted).toBe(true)
+    const elsewhere = testAgent('dsh-2', 'cli-claude', undefined, [reply('deepseek')])
+    expect(runFor(elsewhere).result.kind).toBe('error')
+    expect([...fresh.followups, ...elsewhere.followups]).toEqual([])
   })
 
-  it('refuses while the session is busy', async () => {
-    const { commands, installed, deps } = setup()
-    const { agent, busy } = testAgent()
-    commands.sync(agent)
-    busy()
-    const result = await onlyDefinition(installed).handler({ agent, rawInput: '', signal: NOT_ABORTED })
-    expect(result).toEqual({ kind: 'error', text: 'Claude Code 正在运行，等这一轮结束再压缩。' })
-    expect(deps.compact).not.toHaveBeenCalled()
-  })
-
-  it('names the route when the CLI has no label', async () => {
-    const { commands, installed } = setup(() => Promise.resolve({ kind: 'unsupported' }))
-    const { agent } = testAgent('dsh-1', 'cli-other')
-    commands.sync(agent)
-    const result = await onlyDefinition(installed).handler({ agent, rawInput: '', signal: NOT_ABORTED })
-    expect(result).toEqual({ kind: 'error', text: 'cli-other 没有提供 /compact。' })
-  })
-
-  it('refuses a session that left the CLI before its command was withdrawn', async () => {
-    const { commands, installed, deps } = setup()
-    const { agent, choose } = testAgent()
-    commands.sync(agent)
-    choose('deepseek')
-    const result = await onlyDefinition(installed).handler({ agent, rawInput: '', signal: NOT_ABORTED })
-    expect(result.kind).toBe('error')
-    expect(deps.compact).not.toHaveBeenCalled()
+  it('refuses a session that left the CLI before its command was withdrawn', () => {
+    const { commands, installed } = setup()
+    const test = testAgent()
+    commands.sync(test.agent)
+    test.choose('deepseek')
+    expect(onlyDefinition(installed).handler({ agent: test.agent, rawInput: '' }).kind).toBe('error')
+    expect(test.followups).toEqual([])
   })
 })
 
 const ROUTES = {
   isCliRoute: (provider: string) => provider.startsWith('cli-'),
   labelFor: () => 'Claude Code',
-  compact: () => Promise.resolve<CompactOutcome>({ kind: 'compacted', facts: {} }),
+  offersCompact: () => undefined,
 }
 
 /** The plugin's own session registry, whose methods live on its class rather than on the object. */
