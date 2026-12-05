@@ -54,7 +54,8 @@ lint 强制的上限：源码单文件 500 行、测试单文件 800 行（都�
 |---|---|
 | `src/index.ts` | 插件入口：配置 schema，把各部分接到宿主的 llm / agents / subprocess / tools 服务 |
 | `src/cli-session.ts` | 一个会话的总调度：启动、准备 step、把 CLI 事件接到下面各模块 |
-| `src/session/` | `CliSession` 的协作对象：连接（connect）、回合队列（turn-queue）、工具镜像（tool-mirror、drive-tool）、权限队列（permission-queue）、模型（model-state）、读取 step（read-step）、结束原因（outcomes） |
+| `src/session/` | `CliSession` 的协作对象：连接（connect）、回合队列（turn-queue）、工具镜像（tool-mirror、drive-tool）、权限队列（permission-queue）、CLI 提问（cli-questions）、模型（model-state）、读取 step（read-step）、结束原因（outcomes） |
+| `src/user-prompts.ts`、`src/elicitation.ts` | 代表 CLI 问用户：权限请求交给审批服务，提问交给提问服务；ACP 表单提问和 DSH 提问卡片之间的转换 |
 | `src/stdio-transport.ts`、`src/transport.ts` | ACP 传输：子进程和协议细节 |
 | `src/session-registry.ts`、`src/adapter.ts`、`src/cli-tool.ts` | 会话注册、作为模型提供方接入、镜像工具 |
 | `src/client/` | 浏览器端 UI：CLI 切换器、模型菜单、图标 |

@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
+import type { AskUserQuestionRequest } from '@deepseek-ai/dsh-user-questions'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import CliBridge from '../src/index.ts'
 import type { CliAgentConfig, Config } from '../src/index.ts'
@@ -453,6 +454,41 @@ describe('CliBridge sessions', () => {
     // Nobody could answer, so the CLI is told no and reports the call as failed.
     await expect(onlyTool(h).definition.execute(call.args, exec)).rejects.toThrow('rejected by user')
     expect(existsSync(join(cwd, 'out.txt'))).toBe(false)
+  })
+
+  // The reported bug: Codex asked "A or B?" with its question tool and nobody saw it.
+  it('puts a CLI’s question to the user as the harness’s own question card', async () => {
+    const h = harness()
+    const userQuestions = {
+      ask: vi.fn((_request: AskUserQuestionRequest) =>
+        Promise.resolve({ answers: [{ id: 'question_0', selected: ['B'] }] }),
+      ),
+    }
+    h.root.provide('userQuestions', userQuestions)
+    await start(h)
+    const { agent } = addAgent(h)
+    openTurn(h, 'dsh-1', ['m1'])
+    const chunks = await collect(onlyAdapter(h).stream(request({ messages: [user('m1', 'ASK')] })))
+    expect(textOf(chunks)).toContain('（已回答「选 A 还是 B？」：B）')
+    expect(textOf(chunks)).toContain('answer: {"question_0":"B"}')
+    const [asked] = userQuestions.ask.mock.calls[0] ?? []
+    expect(asked).toMatchObject({
+      agent,
+      questions: [{ id: 'question_0', question: '选 A 还是 B？', options: [{ label: 'A' }, { label: 'B' }] }],
+    })
+    expect(asked?.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  // Told it may ask, a CLI relies on it: Claude Code would offer its question tool and then
+  // abort every call, where without it Claude asks in plain text.
+  it('does not offer the CLI questions when the harness cannot ask the user', async () => {
+    const h = harness()
+    await start(h)
+    addAgent(h)
+    openTurn(h, 'dsh-1', ['m1'])
+    const chunks = await collect(onlyAdapter(h).stream(request({ messages: [user('m1', 'ASK')] })))
+    expect(textOf(chunks)).toContain('answer: none')
+    expect(warnings(h)).toEqual([])
   })
 
   it('stops the CLI when its agent is disposed', async () => {

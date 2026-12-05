@@ -1,6 +1,8 @@
 import type {
   AgentCapabilities,
   ContentBlock,
+  CreateElicitationRequest,
+  CreateElicitationResponse,
   InitializeResponse,
   RequestPermissionRequest,
   RequestPermissionResponse,
@@ -191,6 +193,23 @@ export class FakeTransport implements AcpTransport {
     const answer = await this.handlers.onPermission({ sessionId: 'acp-1', ...request })
     this.permissionAnswers.push(answer)
     return answer
+  }
+
+  /** Whether the session can take a question, which is what declares form elicitation. */
+  get takesQuestions(): boolean {
+    return this.handlers.onElicitation !== undefined
+  }
+
+  /**
+   * Send `elicitation/create`, as a CLI asking the user.
+   * @param request - the question form.
+   * @param signal - the CLI withdrawing the request.
+   * @returns the session's answer.
+   */
+  elicit(request: CreateElicitationRequest, signal = new AbortController().signal): Promise<CreateElicitationResponse> {
+    const { onElicitation } = this.handlers
+    if (onElicitation === undefined) throw new Error('FakeTransport: the session takes no questions')
+    return onElicitation(request, signal)
   }
 
   /**

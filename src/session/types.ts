@@ -8,6 +8,7 @@ import type { RequestMessage } from '@deepseek-ai/dsh-llm'
 import type { CliEffortList, CliModeList, CliModelList } from '../model-options.ts'
 import type { ReadImage } from '../prompt-images.ts'
 import type { AcpTransport, TransportHandlers } from '../transport.ts'
+import type { AskQuestions } from './cli-questions.ts'
 import type { PtcWrap } from './ptc-call.ts'
 import type { TurnEnd } from './turn-queue.ts'
 
@@ -53,6 +54,11 @@ export interface CliSessionOptions {
   readonly onSpeedRefused?: (value: string) => void
   /** Reads pasted images from the harness; absent when it has no attachment service. */
   readonly readImage?: ReadImage
+  /**
+   * Puts the CLI's questions to the user. Absent, the CLI is not told it may ask, and goes
+   * on without an answer.
+   */
+  readonly askQuestions?: AskQuestions
   /**
    * Told when the CLI starts a turn on its own, with no prompt behind it, typically once a
    * background command finished. The harness is not reading then, so it has to be woken to

@@ -95,6 +95,7 @@
     "@deepseek-ai/dsh-subprocess": ">=0.2.2-rc.1 <0.3.0",
     "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1 <0.3.0",
     "@deepseek-ai/dsh-user-approval": ">=0.2.2-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-user-questions": ">=0.2.2-rc.1 <0.3.0",
     "@deepseek-ai/schemastery": "^3.19.0"
   },
   "devDependencies": {
@@ -106,6 +107,7 @@
     "@deepseek-ai/dsh-subprocess": "0.2.2-rc.1",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.1",
     "@deepseek-ai/dsh-user-approval": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-user-questions": "0.2.2-rc.1",
     "@deepseek-ai/schemastery": "3.19.0",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^10.0.1",

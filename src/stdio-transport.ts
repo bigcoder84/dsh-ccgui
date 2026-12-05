@@ -205,6 +205,10 @@ function connectAgent(child: SubprocessHandle, handlers: TransportHandlers) {
       },
     )
     .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
+    .onRequest(methods.client.elicitation.create, ({ params, signal }) => {
+      // Form elicitation is not declared without a handler, so a CLI asking anyway hears nobody is there.
+      return handlers.onElicitation?.(params, signal) ?? Promise.resolve({ action: 'cancel' })
+    })
     .connect(
       ndJsonStream(
         Writable.toWeb(child.stdin as Writable) as WritableStream<Uint8Array>,
@@ -286,12 +290,17 @@ export function openStdioTransport(spec: StdioTransportSpec, handlers: Transport
   return {
     // No file system or terminal is offered: the CLI keeps using its own, and the
     // harness only observes what it reports. Background work is asked for, so a turn
-    // the CLI starts on its own after a background command reaches the harness.
+    // the CLI starts on its own after a background command reaches the harness. Form
+    // elicitation is declared only when there is someone to ask: a CLI told it may ask
+    // waits for the answer, while one told it may not goes on without one.
     initialize: () =>
       untilClosed(
         agent.request(methods.agent.initialize, {
           protocolVersion: PROTOCOL_VERSION,
-          clientCapabilities: { _meta: CLIENT_EXTENSIONS_META },
+          clientCapabilities: {
+            ...(handlers.onElicitation === undefined ? {} : { elicitation: { form: {} } }),
+            _meta: CLIENT_EXTENSIONS_META,
+          },
         }),
       ),
     ...sessionOperations(agent, untilClosed, turnStderr(child)),

@@ -5,6 +5,8 @@
 
 import type {
   ContentBlock,
+  CreateElicitationRequest,
+  CreateElicitationResponse,
   InitializeResponse,
   RequestPermissionRequest,
   RequestPermissionResponse,
@@ -32,6 +34,12 @@ export interface TransportHandlers {
   onSubagent?(update: SubagentUpdate): void
   /** One `session/request_permission` request; the CLI blocks until this settles. */
   onPermission(request: RequestPermissionRequest): Promise<RequestPermissionResponse>
+  /**
+   * One `elicitation/create` request: a question for the user. Its presence is what declares
+   * form elicitation to the CLI.
+   * @param signal - aborted when the CLI withdraws the request.
+   */
+  onElicitation?(request: CreateElicitationRequest, signal: AbortSignal): Promise<CreateElicitationResponse>
   /** The process or connection ended, expectedly or not. */
   onClosed(error: Error): void
 }

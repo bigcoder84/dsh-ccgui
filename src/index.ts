@@ -10,14 +10,15 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { Service } from '@deepseek-ai/cordis'
 import type z from '@deepseek-ai/schemastery'
-import type { Agent } from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-subprocess'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
-import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
+import type {} from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-user-approval'
+import type {} from '@deepseek-ai/dsh-user-questions'
 import { CliBridgeAdapter } from './adapter.ts'
 import { registerBackgroundRoutes } from './background-route.ts'
 import { BackgroundSettingsStore, parseBackgroundSettings } from './background-settings.ts'
@@ -32,9 +33,8 @@ import type { Config } from './config.ts'
 import { readDefaultModel } from './default-fallback.ts'
 import { wakeHost } from './host-wake.ts'
 import { CliSession } from './cli-session.ts'
-import type { PermissionAsk } from './cli-session.ts'
 import { createCliTool } from './cli-tool.ts'
-import { CLI_TOOL_NAME, cliRoute, isCliRoute } from './constants.ts'
+import { cliRoute, isCliRoute } from './constants.ts'
 import { ModelCacheFile } from './model-cache.ts'
 import { CliModelCatalog } from './model-catalog.ts'
 import type { CliModelList } from './model-options.ts'
@@ -51,11 +51,11 @@ import { CommitSettingsStore, parseCommitSettings } from './commit/commit-settin
 import { gitHandler, registerGitRoutes } from './git/git-routes.ts'
 import type { GitConnection, GitWebServer } from './git/git-routes.ts'
 import { readPtcWrap } from './session/ptc-call.ts'
-import { CliAskPolicy } from './session/approval-policy.ts'
 import { CliSessionRegistry } from './session-registry.ts'
 import type { CliAgentConfig, SessionStart } from './session-registry.ts'
 import { openStdioTransport } from './stdio-transport.ts'
 import { startOnWindows } from './windows-command.ts'
+import { CliUserPrompts } from './user-prompts.ts'
 import { LoginPath, diskDirs, runShell } from './login-path.ts'
 import { servePluginUpdate } from './plugin-update/index.ts'
 import type { PluginManager } from './plugin-update/index.ts'
@@ -120,7 +120,13 @@ export default class CliBridge extends Service {
   private readonly switches: CliSwitchBridge
   /** Ends any model probe still running when this plugin goes away. */
   private readonly probes = new AbortController()
-  private readonly askPolicy = new CliAskPolicy((message) => this.ctx.logger.warn(message))
+  private readonly prompts = new CliUserPrompts({
+    approval: () => this.ctx.get('approval'),
+    userQuestions: () => this.ctx.get('userQuestions'),
+    getAgent: (sessionId) => this.ctx.agents.get(sessionId as SessionId),
+    isRoot: (agent) => this.ctx.agents.roots().includes(agent),
+    warn: (message) => this.ctx.logger.warn(message),
+  })
   private readonly loginPath: LoginPath
   private readonly backgroundSettings: BackgroundSettingsStore
 
@@ -147,7 +153,7 @@ export default class CliBridge extends Service {
       composedPreset: (agent) => ctx.get('agentPresets')?.composedPreset(agent.ctx),
       // Read per step: the runtime is another plugin's service and may be reloaded.
       ptcWrap: () => readPtcWrap(ctx.get('ptcRuntime')),
-      ask: (agent, request, signal) => this.ask(agent, request, signal),
+      ask: (agent, request, signal) => this.prompts.approve(agent, request, signal),
       warn: (message) => ctx.logger.warn(message),
       onCliSelected: (provider) => this.catalog.ensureListed(provider),
       createSession: (agent, sessionId, cwd, start) => this.createSession(agent, sessionId, cwd, start),
@@ -390,25 +396,6 @@ export default class CliBridge extends Service {
     )
   }
 
-  /**
-   * Answer one CLI permission request. The CLI decided to ask; the harness's own access
-   * mode must not answer it on the user's behalf, so a "never ask" stance is lifted while
-   * the question is open (see session/approval-policy.ts).
-   */
-  private ask(agent: Agent, { reason, callId }: PermissionAsk, signal: AbortSignal): Promise<ApprovalOutcome> {
-    const approval = this.ctx.get('approval')
-    if (approval === undefined) return Promise.resolve('unavailable')
-    return this.askPolicy.asking(approval, agent, () =>
-      approval.request({
-        agent,
-        toolName: CLI_TOOL_NAME,
-        reason,
-        signal,
-        ...(callId === undefined ? {} : { callId: callId as ToolRunContext['callId'] }),
-      }),
-    )
-  }
-
   private openTransport(agent: CliAgentConfig, cwd: string, handlers: TransportHandlers): AcpTransport {
     const fromCache = startFromNpxCache(
       { argv: [agent.command, ...agent.args], env: this.loginPath.apply(agent.env) },
@@ -484,6 +471,9 @@ export default class CliBridge extends Service {
       onEfforts: (model, effort) => this.catalog.learnEfforts(provider, model, effort),
       onModes: (modes) => this.catalog.learnModes(provider, modes),
       readImage: (ref, signal) => this.readImage(ref, signal),
+      ...(this.prompts.canAsk(sessionId)
+        ? { askQuestions: (questions, signal) => this.prompts.question(sessionId, questions, signal) }
+        : {}),
       onError: (error) => this.ctx.logger.warn(`ccgui: ${agent.name}: ${String(error)}`),
       onAutonomousTurn: (reason) =>
         wakeHost(

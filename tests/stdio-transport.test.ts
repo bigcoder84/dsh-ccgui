@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { SessionUpdate } from '@agentclientprotocol/sdk'
+import type { CreateElicitationRequest, SessionUpdate } from '@agentclientprotocol/sdk'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { openStdioTransport } from '../src/stdio-transport.ts'
 import { CLIENT_EXTENSIONS_META } from '../src/client-extensions.ts'
@@ -152,6 +152,41 @@ describe('openStdioTransport', () => {
     await transport.prompt(sessionId, text('WRITE out.txt'))
     expect(existsSync(join(cwd, 'out.txt'))).toBe(true)
     expect(updates.map((update) => update.sessionUpdate)).toContain('tool_call_update')
+    await transport.dispose()
+  })
+
+  // Codex's question tool reached nobody: without form elicitation declared, codex-acp
+  // answers it empty at once and the model sleeps on, waiting for a reply.
+  it('declares form elicitation when it can ask, and gives the CLI the answer', async () => {
+    const asked: CreateElicitationRequest[] = []
+    const updates: SessionUpdate[] = []
+    const cwd = mkdtempSync(join(tmpdir(), 'ccgui-'))
+    const transport = openStdioTransport(
+      { argv: [process.execPath, FAKE_AGENT], cwd, env: {}, graceMs: 200, eofGraceMs: 500, spawn: spawnForTest },
+      {
+        onUpdate: (update) => updates.push(update),
+        onPermission: () => Promise.resolve({ outcome: { outcome: 'cancelled' } }),
+        onElicitation: (request) => {
+          asked.push(request)
+          return Promise.resolve({ action: 'accept', content: { question_0: 'B' } })
+        },
+        onClosed: () => undefined,
+      },
+    )
+    await transport.initialize()
+    const { sessionId } = await transport.newSession(cwd)
+    await transport.prompt(sessionId, text('ASK'))
+    expect(asked).toMatchObject([{ sessionId, mode: 'form', requestedSchema: { properties: { question_0: {} } } }])
+    expect(updates.at(-1)).toMatchObject({ content: { text: 'answer: {"question_0":"B"}' } })
+    await transport.dispose()
+  })
+
+  it('declares no elicitation without a handler for it', async () => {
+    const { transport, updates, cwd } = open()
+    await transport.initialize()
+    const { sessionId } = await transport.newSession(cwd)
+    await transport.prompt(sessionId, text('ASK'))
+    expect(updates.at(-1)).toMatchObject({ content: { text: 'answer: none' } })
     await transport.dispose()
   })
 

@@ -32,13 +32,15 @@ import { PermissionQueue } from './session/permission-queue.ts'
 import type { PtcWrap } from './session/ptc-call.ts'
 import { readStep } from './session/read-step.ts'
 import { CliInbox } from './session/cli-inbox.ts'
+import { relayQuestion } from './session/cli-questions.ts'
+import type { QuestionTargets } from './session/cli-questions.ts'
 import { SubagentLog } from './session/subagents.ts'
 import { startHint } from './session/start-hint.ts'
 import { ToolMirror } from './session/tool-mirror.ts'
 import { TurnQueue } from './session/turn-queue.ts'
 import type { CliSessionOptions, SessionEvent, StreamRequest } from './session/types.ts'
 import type { ToolOutcome } from './tool-record.ts'
-import type { AcpTransport } from './transport.ts'
+import type { AcpTransport, TransportHandlers } from './transport.ts'
 
 export type { AskPermission, PermissionAsk } from './session/drive-tool.ts'
 export type { CliSessionOptions, StreamRequest } from './session/types.ts'
@@ -112,7 +114,7 @@ export class CliSession {
       permissions: this.permissions,
       settings: this.settings,
       readings: this.readings,
-      reading: () => this.turns.active && !this.turns.cancelling,
+      reading: () => this.reading(),
       onToolUpdate: (update) => this.background.observeToolUpdate(update),
     })
     this.background = new BackgroundWork({
@@ -431,6 +433,7 @@ export class CliSession {
           this.background.observe(update)
         },
         onPermission: (request) => this.inbox.permission(request),
+        ...this.questionHandler(),
         onClosed: (error) => this.handleClosed(error),
       },
       cwd: this.options.cwd,
@@ -445,6 +448,22 @@ export class CliSession {
     this.acceptsImages = acceptsImages
     this.acceptsSteering = acceptsSteering
     this.owesFreshNotice = reattachFailed || (nativeSessionId === undefined && startsBlind)
+  }
+
+  /** Present only when the user can be asked, since its presence declares form elicitation. */
+  private questionHandler(): Pick<TransportHandlers, 'onElicitation'> {
+    const ask = this.options.askQuestions
+    if (ask === undefined) return {}
+    const targets: QuestionTargets = {
+      ask,
+      reading: () => this.reading(),
+      turnSignal: () => this.turns.signal,
+      notice: (text) => {
+        this.events.push({ type: 'text', notice: true, text })
+      },
+      onError: this.options.onError,
+    }
+    return { onElicitation: (request, signal) => relayQuestion(targets, request, signal) }
   }
 
   private pushFreshSessionNotice(): void {
@@ -480,6 +499,11 @@ export class CliSession {
       this.permissions.rejectFor(acpId)
       this.tools.forget(acpId)
     }
+  }
+
+  /** Whether a harness turn is taking the CLI's output; while cancelling, the user has left it. */
+  private reading(): boolean {
+    return this.turns.active && !this.turns.cancelling
   }
 
   private hasWork(): boolean {

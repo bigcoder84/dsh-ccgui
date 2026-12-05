@@ -15,6 +15,10 @@
 //                  client that asked for `nativeSubagentSessions` it is a session of its own,
 //                  as claude-agent-acp and codex-acp report one; otherwise its calls come in
 //                  the parent's session naming its pending call as their parent
+//   ASK            put a question to the user as a form elicitation, shaped as codex-acp shapes
+//                  `request_user_input_async` for an AIR client, and report the answer. To a
+//                  client that did not declare form elicitation it can only go on without one,
+//                  as codex-acp does
 //   CRASH          exit with code 3
 //   WHICH MODEL    report the selected model
 //   WHICH SPEED    report whether fast mode is on, as the turn would run
@@ -82,6 +86,7 @@ let nextToolId = 1
 let cancelTurn
 let asyncTasks = false
 let nativeSubagents = false
+let formElicitation = false
 let nextTaskId = 1
 /** Running background tasks and follow-up turns, by task id, with how to stop each. */
 const tasks = new Map()
@@ -379,6 +384,47 @@ async function subagent(sessionId, ms) {
   return 'end_turn'
 }
 
+/** The form codex-acp 2.12.1 sends an AIR client for `request_user_input_async`, as captured from it. */
+const QUESTION_FORM = {
+  type: 'object',
+  properties: {
+    question_0: {
+      type: 'string',
+      title: '选 A 还是 B？',
+      oneOf: [
+        { const: 'A', title: 'A' },
+        { const: 'B', title: 'B' },
+      ],
+      _meta: { codex: { isOther: true, isSecret: false } },
+    },
+    question_0_note: {
+      type: 'string',
+      title: 'Additional answer or note',
+      _meta: {
+        codex: { questionId: 'question_0', role: 'user_note', isSecret: false },
+        _askUserQuestionCustomAnswer: true,
+        jetbrains: { air: { version: 1, customAnswer: true } },
+      },
+    },
+  },
+}
+
+async function ask(sessionId) {
+  say(sessionId, '选 A 还是 B？')
+  if (!formElicitation) {
+    say(sessionId, 'answer: none')
+    return 'end_turn'
+  }
+  const answer = await request('elicitation/create', {
+    sessionId,
+    mode: 'form',
+    message: 'Codex keeps working while you answer. Your answer continues the conversation.',
+    requestedSchema: QUESTION_FORM,
+  })
+  say(sessionId, `answer: ${answer.action === 'accept' ? JSON.stringify(answer.content) : answer.action}`)
+  return 'end_turn'
+}
+
 function stopTask(id, { sessionId, asyncTaskId }) {
   const stop = tasks.get(asyncTaskId)
   stop?.()
@@ -432,6 +478,8 @@ function runPrompt(sessionId, text) {
       return background(sessionId, Number(argument ?? 50))
     case 'SUBAGENT':
       return subagent(sessionId, Number(argument ?? 50))
+    case 'ASK':
+      return ask(sessionId)
     case 'CRASH':
       return process.exit(3)
     default:
@@ -447,6 +495,7 @@ async function handleRequest({ id, method, params }) {
       asyncTasks = params.clientCapabilities?._meta?.jetbrains?.air?.capabilities?.includes('asyncTasks') === true
       nativeSubagents =
         params.clientCapabilities?._meta?.jetbrains?.air?.capabilities?.includes('nativeSubagentSessions') === true
+      formElicitation = params.clientCapabilities?.elicitation?.form != null
       return respond(id, { protocolVersion: 1, agentCapabilities: capabilities, authMethods: [] })
     case 'session/new': {
       const sessionId = `fake-${sessions.size + 1}`
