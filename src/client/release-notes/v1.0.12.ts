@@ -14,11 +14,11 @@ export const V1_0_12: ReleaseNote = {
       items: [
         {
           title: 'CLI 会话里的 /compact 交给 CLI 自己压缩',
-          text: '以前 CLI 会话里的 /compact 压的是 DSH 那份 CLI 不读的副本；现在由 CLI 压缩它自己的上下文，完成后显示一条命令结果（Claude Code 带压缩前后的 token 数和用时）。后面的文字原样交给 CLI，DSH 自己的会话照旧。尚未用真实账号验证。',
+          text: '以前 CLI 会话里的 /compact 压的是 DSH 那份 CLI 不读的副本；现在由 CLI 压缩它自己的上下文，完成后显示一条命令结果（Claude Code 带压缩前后的 token 数和用时）。后面的文字原样交给 CLI，DSH 自己的会话照旧。压缩期间输入框上方的后台任务栏显示「压缩上下文」、已用时间和「停止」按钮，不再像卡住了。Claude Code 已用真实账号验证，Codex 尚未验证。',
         },
         {
           title: '不会误发给模型',
-          text: '会话正在运行、CLI 还没启动、CLI 没有提供 /compact 时分别提示，不把这行字当普通消息发出去。压缩期间发的消息等压缩完再发，点停止会取消压缩。',
+          text: '会话正在运行、CLI 还没启动、CLI 没有提供 /compact 时分别提示，不把这行字当普通消息发出去。压缩期间发的消息等压缩完再发。',
         },
       ],
     },
