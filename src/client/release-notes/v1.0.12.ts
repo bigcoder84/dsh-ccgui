@@ -10,6 +10,19 @@ export const V1_0_12: ReleaseNote = {
   date: '2026-12-05',
   sections: [
     {
+      heading: '✨ 新功能',
+      items: [
+        {
+          title: 'CLI 会话里的 /compact 交给 CLI 自己压缩',
+          text: '以前 CLI 会话里的 /compact 压的是 DSH 那份 CLI 不读的副本；现在由 CLI 压缩它自己的上下文，完成后显示一条命令结果（Claude Code 带压缩前后的 token 数和用时）。后面的文字原样交给 CLI，DSH 自己的会话照旧。尚未用真实账号验证。',
+        },
+        {
+          title: '不会误发给模型',
+          text: '会话正在运行、CLI 还没启动、CLI 没有提供 /compact 时分别提示，不把这行字当普通消息发出去。压缩期间发的消息等压缩完再发，点停止会取消压缩。',
+        },
+      ],
+    },
+    {
       heading: '🐛 修复',
       items: [
         {
@@ -24,13 +37,16 @@ export const V1_0_12: ReleaseNote = {
     },
     {
       heading: '📄 文档',
-      items: [{ text: 'README 的 CLI 状态表加了「CLI 提问」一行，「审批与停止」一节说明提问卡片怎么用。' }],
+      items: [
+        { text: 'README 的 CLI 状态表加了「CLI 提问」一行，「审批与停止」一节说明提问卡片怎么用。' },
+        { text: 'README 新增「压缩上下文」一节，状态表加了「压缩上下文」一行。' },
+      ],
     },
     {
       heading: '🔧 维护',
       items: [
         {
-          text: '代表 CLI 问用户的代码拆到 src/user-prompts.ts；新增 peer 依赖 @deepseek-ai/dsh-user-questions。版本号升到 1.0.12。',
+          text: '代表 CLI 问用户的代码拆到 src/user-prompts.ts；新增 peer 依赖 @deepseek-ai/dsh-user-questions。启动 CLI 的代码拆到 src/session/cli-startup.ts。版本号升到 1.0.12。',
         },
       ],
     },
