@@ -1,0 +1,33 @@
+screenshots.json
+  s_492f17b174fdaf::t_6df1f61204d31d 9-11
+README.md
+  s_492f17b174fdaf::t_2748d0bcfbde85 258
+  s_492f17b174fdaf::t_ab73d610170c77 178-182
+  s_492f17b174fdaf::t_e9e1aff7497c5e 163-167
+  s_492f17b174fdaf::t_be2a83f73cdbce 38
+  s_492f17b174fdaf::t_10ef603420b8f8 244
+  s_492f17b174fdaf::t_a3e6a17d4a21f4 110
+  s_492f17b174fdaf::t_f69109a9004e44 200-204
+  s_492f17b174fdaf::t_f782e7652af77c 315
+  s_492f17b174fdaf::t_37da121ac52abb 343
+  s_492f17b174fdaf::t_a4fec1660be77f 3
+  s_492f17b174fdaf::t_1c51b358662391 81
+  s_492f17b174fdaf::t_a04fcd3ad0cc0a 344
+  s_492f17b174fdaf::t_e6c9ff97717a41 145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "a2dc0850c32f9a620c0950ecfb1affa5c365752a",
+  "prompts": {},
+  "sessions": {
+    "s_492f17b174fdaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89975369-7581-493b-b5ef-7933f7773907",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
