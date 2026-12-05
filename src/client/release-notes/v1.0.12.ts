@@ -18,7 +18,7 @@ export const V1_0_12: ReleaseNote = {
         },
         {
           title: '只在有人能回答时声明',
-          text: '插件只在 DSH 有提问服务、会话不是被委派的子智能体时，才向 CLI 声明能接表单提问。Claude Code 的 AskUserQuestion、MCP 表单和拒答后换模型重试也会弹这张卡片，尚未用真实账号验证。',
+          text: '插件只在 DSH 有提问服务、会话不是被委派的子智能体时，才向 CLI 声明能接表单提问。Claude Code 的 AskUserQuestion 也弹这张卡片；MCP 表单和拒答后换模型重试也会走它，这两种尚未用真实账号验证。',
         },
       ],
     },
