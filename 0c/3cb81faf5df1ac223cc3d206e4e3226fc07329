@@ -1,0 +1,23 @@
+README.md
+  s_cfa220aac9a2f5::t_db6ab9b7a4e330 68
+docs/release-notes/v1.0.12.md
+  s_cfa220aac9a2f5::t_ef0c05c2f7c788 16
+src/client/release-notes/v1.0.12.ts
+  s_cfa220aac9a2f5::t_5706303668794d 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "0c3cb81faf5df1ac223cc3d206e4e3226fc07329",
+  "prompts": {},
+  "sessions": {
+    "s_cfa220aac9a2f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d559173-3f2d-49f9-899d-f9dbeda13d71",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
