@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/01-hero-dark.webp" />
-  <img alt="DSH 截图：输入框旁的 CLI 菜单列出 Claude Code、Kimi CLI、Codex CLI、PI CLI、OMP CLI、OpenCode" src="./assets/illustrations/01-hero-light.webp" />
+  <img alt="DSH 截图：输入框右侧的模型选择器，顶部是 Claude Code、Kimi CLI、Codex CLI、PI CLI、OMP CLI、OpenCode 的提供方标签" src="./assets/illustrations/01-hero-light.webp" />
 </picture>
 
 ---
@@ -35,7 +35,7 @@
 
 1. 点 DSH 左侧栏的「插件」，再点右上角「添加插件」，输入 `dsh-ccgui`，点「安装」。
 2. 提示“请重启 DSH 加载它”时，Cmd+Q 完全退出再打开，不要点“立即启用”，否则新旧代码混在一个进程里会启动失败。
-3. 新建会话，点输入框 `+` 右边的 CLI 按钮选一个 CLI。
+3. 新建会话，点输入框右侧的模型选择器，在顶部的提供方标签里选一个 CLI。
 
 <details>
 <summary>用命令行安装</summary>
@@ -78,7 +78,7 @@ CLI 会话列出当前 CLI 真实可用的模型，第一项是它自己的默�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/03-model-menu-dark.webp" />
-  <img alt="Claude Code 和 Codex CLI 各自的模型菜单截图，第一项是 CLI 自己的默认模型，顶部可以搜索" src="./assets/illustrations/03-model-menu-light.webp" />
+  <img alt="模型选择器截图：Codex CLI 和 Claude Code 各自的模型列表，顶部是提供方标签和搜索框，下面是思考深度滑块和 CLI 模式" src="./assets/illustrations/03-model-menu-light.webp" />
 </picture>
 
 <details>
@@ -107,7 +107,7 @@ CLI 会话列出当前 CLI 真实可用的模型，第一项是它自己的默�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/04-changes-dark.webp" />
-  <img alt="变更面板截图：改动按已暂存、未暂存、未跟踪分组，旁边是一个文件的行内 diff" src="./assets/illustrations/04-changes-light.webp" />
+  <img alt="变更面板截图：改动按已暂存、未暂存、未跟踪分组，底部是提交框和「AI 生成」按钮，旁边是一个文件的行内 diff" src="./assets/illustrations/04-changes-light.webp" />
 </picture>
 
 ### 启动脚本
@@ -142,7 +142,7 @@ worktree 收在所属项目下面的「Worktrees · N」分组里，展开后每
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/06-workspace-tools-dark.webp" />
-  <img alt="截图：文件右键菜单的「添加到对话」、插入输入框的 @路径，以及标题栏的终端按钮" src="./assets/illustrations/06-workspace-tools-light.webp" />
+  <img alt="截图：工作区文件右键菜单里的「添加到对话」，以及插入输入框的 @路径" src="./assets/illustrations/06-workspace-tools-light.webp" />
 </picture>
 
 ### 会话状态
@@ -160,6 +160,11 @@ CLI 把命令放到后台跑（比如 Claude Code 的 `run_in_background`、`Mon
 
 后台任务结束后 Claude Code 会自己接着干活，比如「打包完成后发布」。这一段会作为新的一轮实时出现在对话里，不用你再发消息，开头是一张「收到执行请求」卡片；这一轮里 CLI 要审批的操作照常弹出审批卡片，点停止也照常生效。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/09-background-tasks-dark.webp" />
+  <img alt="后台任务截图：会话列表里的转圈和任务数，构建结束后 CLI 自己开始的一轮，以及输入框上方运行中和已完成的后台任务" src="./assets/illustrations/09-background-tasks-light.webp" />
+</picture>
+
 Codex CLI 自己不会接着干活（官方 CLI 也是这样），后台命令结束后要你再说一句。在「CC GUI 设置 → 界面交互」打开「后台任务结束后自动续话」后，插件会在命令结束约 2 秒、CLI 没有自己开工时，替你把结果告诉它：哪些命令结束了、退出码、输出末尾，请它继续之前的任务。效果和 Claude Code 一样，作为新的一轮出现在对话里。几个命令一起结束只发一次；CLI 正在回答时，通知直接插进当前这一轮，不另开一轮；你手动停止的任务不会通知。这项默认开启；每次会多跑一轮、消耗 token，CLI 也会在你没开口的情况下继续操作，不想要时在这里关掉。连续自动续话最多 3 轮，你发一条消息后重新计数，防止「续话时又启动后台任务」循环下去。Claude Code 会自己续话，打开这项也不会多出一轮。
 
 目前 Claude Code 和 Codex CLI 报告后台任务（通过它们 ACP 适配器的 `asyncTasks` 扩展）；其他 CLI 不报，这一栏就不出现。
@@ -169,6 +174,11 @@ Codex CLI 自己不会接着干活（官方 CLI 也是这样），后台命令�
 Claude Code 和 Codex CLI 派出的子代理，在对话里都只占一张卡片。子代理一开始，卡片就出现并保持运行状态；它执行的命令不会一条条铺进对话。结束后展开卡片，能看到它做了哪几步（✓ 成功、✗ 失败），以及它交回的汇报：Claude Code 交回的汇报原文，或 Codex 子代理最后说的话。
 
 运行期间，输入框上方那一栏会列出「子代理：<任务名>」，显示已执行几步、当前在做哪一步和耗时，结束后同样在一分钟后收起。子代理需要审批的操作照常弹出审批卡片，开头写明是哪个子代理在请求。子代理自己的模型、模式和上下文用量不会影响当前会话的显示。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/10-subagents-dark.webp" />
+  <img alt="子代理截图：运行时输入框上方显示子代理执行到第几步、正在跑的命令，结束后展开卡片看到每一步和它交回的汇报" src="./assets/illustrations/10-subagents-light.webp" />
+</picture>
 
 插件在 ACP 握手时声明 `nativeSubagentSessions`，两家的适配器都会把每个子代理作为单独的会话上报。不支持这个能力的适配器如果在调用上标了所属的子代理（`parentToolUseId`），这些调用也会归到对应的卡片下。放到后台跑的子代理（`run_in_background`）尚未用真实 CLI 验证。
 
@@ -186,6 +196,11 @@ Claude Code 和 Codex CLI 派出的子代理，在对话里都只占一张卡片
 ### 额度圆环
 
 左侧栏底部用圆环显示 Claude 与 Codex 订阅的剩余额度：外圈每周、内圈 5 小时，只有一个窗口时显示单环。圆环长度是**剩余**比例，> 50% 绿，≤ 50% 黄，≤ 25% 橙，≤ 10% 红。悬停或点击圆环查看明细。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/11-quota-rings-dark.webp" />
+  <img alt="额度圆环截图（示例数据）：侧边栏底部的 Claude 与 Codex 圆环，以及各自的额度明细卡片" src="./assets/illustrations/11-quota-rings-light.webp" />
+</picture>
 
 <details>
 <summary>细节</summary>
@@ -226,7 +241,7 @@ Claude Code 和 Codex CLI 派出的子代理，在对话里都只占一张卡片
 
 ### CC GUI 设置
 
-DSH 设置里的「CC GUI 设置」可以调整 CLI 菜单的顺序和开关，插件加的每项界面交互也能单独关掉，恢复 DSH 原样。
+DSH 设置里的「CC GUI 设置」可以调整模型选择器里 CLI 的顺序和开关，插件加的每项界面交互也能单独关掉，恢复 DSH 原样。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/08-settings-dark.webp" />
@@ -240,7 +255,7 @@ DSH 设置里的「CC GUI 设置」可以调整 CLI 菜单的顺序和开关，�
 - DeepSeek 是内置模型提供方，始终保留，不能关闭。关掉的 CLI 不再注册为提供方，DSH 里任何地方（模型选择器、模型设置）都不会出现，行内标出「已关闭」；正在运行的这个 CLI 的会话会被停止，之后要重新打开开关才能继续。打开后立即恢复，不用重启。
 - 关掉的 CLI 如果正好是新会话的默认（DSH 会把最后一次选择的模型记成新会话默认），默认会自动改到模型选择器里排在最前面、还开着的提供方。
 - 旧版本在浏览器里关掉的 CLI，升级后第一次打开这个页面时会转存到插件目录，保持关闭。
-- 「界面交互」页签可分别关闭：右侧栏默认打开工作区文件、会话顶部的终端按钮、启动脚本。
+- 「界面交互」页签可分别关闭：右侧栏默认打开工作区文件、右侧栏的变更页、右侧栏紧凑页签、会话顶部的终端按钮、会话顶部的启动脚本、项目右键新建 Worktree、后台任务结束后自动续话。
 - 「额度圆环」页签控制侧边栏的 Claude / Codex 额度圆环，见上文[额度圆环](#额度圆环)。
 - 「插件更新」页签用于从本地 clone 目录安装的插件（DSH 里填仓库路径安装的）：显示当前分支落后上游几个提交和这些提交的标题；点「更新」快进合并到上游，`package.json` 或 `pnpm-lock.yaml` 有变化时先 `pnpm install --frozen-lockfile`，再 `pnpm run build`。DSH 发现插件文件变化会自动重新加载，没有生效时重启 DSH。有未提交改动、本地有上游没有的提交、HEAD 不在分支上或分支没有上游时不更新，只说明原因；需要本机能找到 `git` 和 `pnpm`（插件读取登录 shell 的 PATH）。
 - 在 DSH「插件」页用 Git 链接安装的，「插件更新」页签读远端默认分支的 `package.json`（链接带 `#分支名` 时读这个分支，比如 `github:owner/dsh-ccgui#dev`，更新后仍跟着这个分支），版本号比已装的高才算新版本（只有新提交、版本号没变不算）；点「更新」交给 DSH 的插件管理安装 `<链接>#<提交号>`。插件要在安装时构建 `lib/`，pnpm 要求每个新版本的构建脚本都单独批准；更新时如果待批准的只有本插件自己，会自动批准后再装一次，和在 DSH「插件」页点允许一样，别的包不会被代为批准。装上的包名或版本不对时会恢复原样，DSH 能热重载时直接生效，否则提示重启。
@@ -297,7 +312,7 @@ OpenCode（项目的 `opencode.json`）：
 
 ## 接入其他 CLI
 
-在 profile 的 `cordis.patch.yml` 里加一个 agent，它就会出现在 CLI 菜单里。这段 `config` 会整体替换默认配置，所以默认的几个也要写上：
+在 profile 的 `cordis.patch.yml` 里加一个 agent，它就会作为提供方出现在模型选择器里。这段 `config` 会整体替换默认配置，所以默认的几个也要写上：
 
 ```yaml
 - id: ccgui
@@ -325,8 +340,8 @@ OpenCode（项目的 `opencode.json`）：
 - 运行中发的消息按 DSH 自己的设置排队或插话。排队的消息由 DSH 等这一轮结束后再发。插话的消息在 CLI 声明支持 `_session/steering` 扩展时（目前已知 Claude Code 和 Codex CLI）直接送进 CLI 正在跑的这一轮；不支持的 CLI 仍等这一轮结束后再发。DSH 只在 step 之间交出插话，对 CLI 会话来说就是 CLI 每次调用工具的时候，所以 CLI 一直在输出文字、没有调用工具时，插话也要等到这一轮结束。Codex 用提问工具等你回答时也是这样，请在提问卡片里回答。
 - CLI 会话按 **CLI 自己的原生模式**运行，DSH 的权限预设（`/permission`）只用于 DSH 自己的模型路由，两套互不转换。插件按 CLI 维度读取并缓存它通过 ACP `category: "mode"` 报告的模式集合，option id 与名字原样保留；CLI 何时发权限请求由它自己的模式决定，插件只把请求转发给 DSH 审批卡片，不代为放行。README 开头「审批与停止」表里的 auto / 手动模式就是各 CLI 自己的模式，配置和版本不同结果也可能不同。这份集合就是模型选择器底部的「CLI 模式」：选项按 CLI 报来的名字列出，选中即把该 id 原样发给 CLI，会话里的 CLI 进程已在运行时马上生效，进程还没起来时则跟着下一条消息一起发出（悬停有标注）；CLI 一个模式都没报告时这一行不出现，DSH 的访问模式控件照常显示；报告了模式时访问模式控件让位给它，仍可用 `/permission` 切换。CLI 问不问由它自己的模式决定，访问模式只影响问了之后由谁来答（见[审批与停止](#审批与停止)）。
 - 「EXP 自动审查」的 reviewer 请求会转给一个非 CLI 的 stateless 模型路由，不会进入 CLI 会话历史。这个路由必须在插件配置里用 `reviewProvider`（必填，不能是 CLI）和 `reviewModel`（可选，不填就用该提供方的第一个模型）指定；插件不会替你挑选，因为审查请求带着对话内容，自动挑选会把代码和费用交给你没选过的提供方。没配置时这个预设会提示去配置或改用其它预设。CLI 模型的推理等级不会带过去，审查模型按它自己的默认等级运行。这是请求路由的技术兼容，不代表 CLI 会话改用 DSH 权限预设。
-- 只转发文本和你自己写的消息、定时任务；图片和 DSH 写给自己模型的提醒不会发给 CLI。
-- CLI 会话不显示 tok/s、token 用量和缓存命中：ACP 每轮只给一个累计用量，换算不成 DSH 按单次请求统计的口径，显示出来会是错的。上下文用量也不准，CLI 自己管理上下文；窗口按 1000M 申报，是为了让 DSH 的压缩永远不启动。
+- 只转发你自己写的消息和定时任务，DSH 写给自己模型的提醒不会发给 CLI。图片在 CLI 声明支持图片（ACP `promptCapabilities.image`，比如 Claude Code）时随消息发过去；不支持的 CLI 只收到一行说明图片被省略的文字。
+- DSH 自己的 tok/s 和 token 统计不包含 CLI 会话：ACP 每轮只给一个累计用量，换算不成 DSH 按单次请求统计的口径。输入框下方的上下文用量、token 用量和缓存命中是插件按 CLI 报的数字单独显示的，见[切换 CLI 和模型](#切换-cli-和模型)的细节。CLI 自己管理上下文，向 DSH 申报的上下文窗口是 1000M，为的是让 DSH 的压缩永远不启动。
 - DSH 侧的上下文压缩对 CLI 会话不生效，包括 billion-context 这类插件的自动压缩、压缩提醒和 compress / search_context 等工具。CLI 每轮只收到新发的消息，对话历史存在 CLI 自己那边，DSH 压缩的是一份 CLI 不读的副本，压了也不会让 CLI 发给模型的上下文变小。上下文由 CLI 自己压缩（比如 Claude Code 的自动压缩），也可以输入 `/compact` 让它立即压缩。如果想让 CLI 的模型请求经过某个代理，可以在 agent 配置的 `env` 里设置 CLI 认的地址变量，比如 Claude Code 的 `ANTHROPIC_BASE_URL`。
 - 每个打开的会话占一个 CLI 进程，会话关闭或 DSH 退出时才结束。
 
