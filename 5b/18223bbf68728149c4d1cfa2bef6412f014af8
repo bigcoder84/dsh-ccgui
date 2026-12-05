@@ -1,0 +1,23 @@
+src/client/release-notes/v1.0.12.ts
+  s_cfa220aac9a2f5::t_799da26608d360 1-38
+src/client/release-notes.ts
+  s_cfa220aac9a2f5::t_ce55c45aee0421 10,28
+docs/release-notes/v1.0.12.md
+  s_cfa220aac9a2f5::t_9676437b4c0448 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "5b18223bbf68728149c4d1cfa2bef6412f014af8",
+  "prompts": {},
+  "sessions": {
+    "s_cfa220aac9a2f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d559173-3f2d-49f9-899d-f9dbeda13d71",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
