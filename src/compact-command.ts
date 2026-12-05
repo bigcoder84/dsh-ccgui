@@ -184,34 +184,59 @@ function installFor(agent: Agent, definition: CommandDefinition): () => Promise<
   return () => fiber.dispose()
 }
 
+/** The routes and the compaction, as the plugin's session registry offers them. */
+type CompactRoutes = Pick<CompactCommandDeps, 'isCliRoute' | 'labelFor' | 'compact'>
+
 /**
  * Keep `/compact` the CLI's in every session on a CLI route, for as long as the harness offers
  * commands at all.
  * @param ctx - the plugin's context.
- * @param deps - the routes and the compaction itself.
+ * @param routes - the routes and the compaction itself.
  */
-export function followCompactCommand(ctx: Context, deps: Omit<CompactCommandDeps, 'install' | 'onError'>): void {
+export function followCompactCommand(ctx: Context, routes: CompactRoutes): void {
   ctx.inject(['commands'], (child) => {
+    const warn = (message: string): void => {
+      child.logger.warn(message)
+    }
     const commands = new CompactCommands({
-      ...deps,
+      // Called through the object, never copied off it: the registry's methods live on its class.
+      isCliRoute: (provider) => routes.isCliRoute(provider),
+      labelFor: (provider) => routes.labelFor(provider),
+      compact: (sessionId, provider, instructions, signal) => routes.compact(sessionId, provider, instructions, signal),
       install: installFor,
       onError: (error) => {
-        child.logger.warn(`ccgui: could not withdraw /compact: ${String(error)}`)
+        warn(`ccgui: could not withdraw /compact: ${String(error)}`)
       },
     })
-    for (const agent of child.agents.list()) commands.sync(agent)
+    // `agent/created` is serial and a listener that throws fails the creation of the session,
+    // so a session must never be lost to the command: at worst it keeps the harness's own.
+    const follow = (agent: Agent, action: (agent: Agent) => void): void => {
+      try {
+        action(agent)
+      } catch (error: unknown) {
+        warn(`ccgui: could not update /compact for ${agent.id}: ${String(error)}`)
+      }
+    }
+    const sync = (agent: Agent): void => {
+      follow(agent, (held) => {
+        commands.sync(held)
+      })
+    }
+    for (const agent of child.agents.list()) sync(agent)
     child.on('agent/created', ({ agent }) => {
-      commands.sync(agent)
+      sync(agent)
       return undefined
     })
     // A session picks its CLI after it is created, and may leave it later.
     child.on('session/event', (session, event) => {
       if (event.type !== 'model/selection') return
       const agent = child.agents.get(session.id)
-      if (agent !== undefined) commands.sync(agent)
+      if (agent !== undefined) sync(agent)
     })
     child.on('agent/disposed', ({ agent }) => {
-      commands.forget(agent)
+      follow(agent, (held) => {
+        commands.forget(held)
+      })
     })
     child.effect(
       () => () => {

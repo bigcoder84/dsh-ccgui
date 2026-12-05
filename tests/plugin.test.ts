@@ -11,6 +11,8 @@ import CliBridge from '../src/index.ts'
 import type { CliAgentConfig, Config } from '../src/index.ts'
 import { CLI_TOOL_NAME, DEFAULT_MODEL_ID } from '../src/constants.ts'
 import { collect, textOf, toolCallOf, user } from './fixtures/cli-session-helpers.ts'
+import { fakeCommands } from './fixtures/fake-commands.ts'
+import type { FakeRegistry } from './fixtures/fake-commands.ts'
 import {
   BASE,
   BROKEN,
@@ -192,6 +194,29 @@ describe('CliBridge wiring', () => {
       signal: AbortSignal.timeout(5_000),
     })
     await expect(onlyTool(h).definition.execute({ title: 't', kind: 'edit' }, exec)).rejects.toThrow(CLI_TOOL_NAME)
+  })
+})
+
+describe('CliBridge /compact', () => {
+  it('takes over /compact in a session that runs on a CLI, and keeps the session when it cannot', async () => {
+    const h = harness()
+    let commands: FakeRegistry | undefined
+    await h.root.plugin(
+      fakeCommands((registry) => {
+        commands = registry
+      }),
+    )
+    await start(h)
+    const { agent } = addAgent(h, { preset: 'cli-fake', ctx: h.root.extend() })
+    await h.root.serial('agent/created', { agent, source: 'startup' })
+    await vi.waitFor(
+      () => expect(commands?.definitions.map((definition) => definition.name)).toEqual(['compact']),
+      WAIT,
+    )
+    // An agent whose context cannot take a registration still gets created.
+    const other = addAgent(h, { id: 'dsh-2', preset: 'cli-fake' })
+    await expect(h.root.serial('agent/created', { agent: other.agent, source: 'startup' })).resolves.toBeUndefined()
+    expect(warnings(h).some((warning) => warning.includes('dsh-2'))).toBe(true)
   })
 })
 

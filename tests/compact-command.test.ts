@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context, Service } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { CompactCommands, compactResult, followCompactCommand } from '../src/compact-command.ts'
 import type { CommandDefinition, CompactCommandDeps } from '../src/compact-command.ts'
 import type { CompactOutcome } from '../src/cli-session.ts'
+import { CliSessionRegistry } from '../src/session-registry.ts'
+import { fakeCommands } from './fixtures/fake-commands.ts'
+import type { FakeRegistry } from './fixtures/fake-commands.ts'
+import type { RegistryDeps } from '../src/session-registry.ts'
 
 const NOT_ABORTED = new AbortController().signal
 
@@ -224,34 +228,35 @@ describe('CompactCommands', () => {
   })
 })
 
-interface FakeRegistry {
-  readonly definitions: readonly CommandDefinition[]
+const ROUTES = {
+  isCliRoute: (provider: string) => provider.startsWith('cli-'),
+  labelFor: () => 'Claude Code',
+  compact: () => Promise.resolve<CompactOutcome>({ kind: 'compacted', facts: {} }),
 }
 
-/** A stand-in for the harness's command registry that, like it, ties each registration to its caller. */
-function fakeCommands(onCreate: (registry: FakeRegistry) => void) {
-  return class FakeCommands extends Service {
-    definitions: readonly CommandDefinition[] = []
-
-    constructor(ctx: Context) {
-      super(ctx, 'commands')
-      onCreate(this)
-    }
-
-    register(definition: CommandDefinition): void {
-      this.ctx.effect(() => {
-        this.definitions = [...this.definitions, definition]
-        return () => {
-          this.definitions = this.definitions.filter((entry) => entry !== definition)
-        }
-      }, 'fake command')
-    }
-  }
+/** The plugin's own session registry, whose methods live on its class rather than on the object. */
+function sessionRegistry(): CliSessionRegistry {
+  const deps = {
+    getAgent: () => undefined,
+    composedPreset: () => undefined,
+    ptcWrap: () => undefined,
+    onCliSelected: vi.fn(),
+    ask: vi.fn(),
+    warn: vi.fn(),
+    createSession: vi.fn(),
+  } as unknown as RegistryDeps
+  return new CliSessionRegistry([{ id: 'claude', name: 'Claude Code', command: 'claude', args: [], env: {} }], deps)
 }
 
 describe('followCompactCommand', () => {
-  async function load() {
+  async function load(routes: Parameters<typeof followCompactCommand>[1] = ROUTES) {
     const root = new Context()
+    const warnings: string[] = []
+    root.logger.exporter({
+      export: (message) => {
+        if (message.type === 'warn') warnings.push(String(message.args[0]))
+      },
+    })
     const agents = new Map<string, Agent>()
     root.provide('agents', { get: (id: string) => agents.get(id), list: () => [...agents.values()] })
     const preexisting = testAgent('dsh-0', 'cli-claude', root)
@@ -262,16 +267,25 @@ describe('followCompactCommand', () => {
         fake = registry
       }),
     )
-    const deps = {
-      isCliRoute: (provider: string) => provider.startsWith('cli-'),
-      labelFor: () => 'Claude Code',
-      compact: () => Promise.resolve<CompactOutcome>({ kind: 'compacted', facts: {} }),
-    }
-    const fiber = root.plugin({ inject: ['agents'], apply: (ctx: Context) => followCompactCommand(ctx, deps) })
+    const fiber = root.plugin({ inject: ['agents'], apply: (ctx: Context) => followCompactCommand(ctx, routes) })
     await fiber
     const registry = (): readonly CommandDefinition[] => fake?.definitions ?? []
-    return { root, agents, fiber, registry }
+    return { root, agents, fiber, registry, warnings }
   }
+
+  it('reads the routes off the plugin session registry, whose methods are not its own properties', async () => {
+    const { registry } = await load(sessionRegistry())
+    await vi.waitFor(() => {
+      expect(registry()).toHaveLength(1)
+    })
+  })
+
+  it('never fails the creation of a session, and says why it could not take the command over', async () => {
+    const { root, warnings } = await load()
+    const broken = testAgent('dsh-1', 'cli-claude')
+    await expect(root.serial('agent/created', { agent: broken.agent, source: 'startup' })).resolves.toBeUndefined()
+    expect(warnings.some((warning) => warning.includes('dsh-1'))).toBe(true)
+  })
 
   const selection = (provider: string): SessionEvent =>
     ({ type: 'model/selection', data: { provider, model: 'default' } }) as unknown as SessionEvent

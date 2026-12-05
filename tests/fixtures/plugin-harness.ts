@@ -129,7 +129,7 @@ export function harness({ homePath = true }: { homePath?: boolean } = {}): Harne
       return () => undefined
     },
   })
-  root.provide('agents', { get: (id: string) => agents.get(id) })
+  root.provide('agents', { get: (id: string) => agents.get(id), list: () => [...agents.values()] })
   root.provide('subprocess', { spawn: subprocess.spawn.bind(subprocess) })
   root.provide('agentPresets', { composedPreset: (ctx: Context) => presets.get(ctx) })
   if (homePath) root.provide('dshHomePath', (...segments: string[]) => join(dshHome, ...segments))
@@ -138,9 +138,9 @@ export function harness({ homePath = true }: { homePath?: boolean } = {}): Harne
 
 export function addAgent(
   h: Harness,
-  { id = 'dsh-1', preset, cwd }: { id?: string; preset?: string; cwd?: string } = {},
+  { id = 'dsh-1', preset, cwd, ctx }: { id?: string; preset?: string; cwd?: string; ctx?: Context } = {},
 ): FakeAgent {
-  const agentCtx = fake<Context>({})
+  const agentCtx = ctx ?? fake<Context>({})
   if (preset !== undefined) h.presets.set(agentCtx, preset)
   let current: { provider: string; model: string } | undefined
   const select = vi.fn((selection: { provider: string; model: string }) => {
