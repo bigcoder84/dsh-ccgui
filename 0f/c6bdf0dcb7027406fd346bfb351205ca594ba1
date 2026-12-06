@@ -1,0 +1,19 @@
+package.json
+  s_492f17b174fdaf::t_5c014c5b0330a0 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "0fc6bdf0dcb7027406fd346bfb351205ca594ba1",
+  "prompts": {},
+  "sessions": {
+    "s_492f17b174fdaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89975369-7581-493b-b5ef-7933f7773907",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <bigcoder84@gmail.com>"
+    }
+  }
+}
